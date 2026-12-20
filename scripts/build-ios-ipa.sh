@@ -203,6 +203,25 @@ cp -f "$ICON_SRC_DIR/AppIcon-60x60@3x.png" "$APP_PATH/AppIcon60x60@3x.png"
 cp -f "$ICON_SRC_DIR/AppIcon-76x76@2x.png" "$APP_PATH/AppIcon76x76@2x~ipad.png"
 cp -f "$ICON_SRC_DIR/AppIcon-83.5x83.5@2x.png" "$APP_PATH/AppIcon83.5x83.5@2x~ipad.png"
 
+# The project.yml CFBundleIcons injection above is anchored on the
+# UILaunchScreen line and silently no-ops when the generated template
+# differs, leaving the built Info.plist without CFBundleIcons. Inject
+# directly into the built plist instead -- guaranteed regardless of
+# template shape. Idempotent: delete first, then add.
+PLIST_BUDDY=/usr/libexec/PlistBuddy
+"$PLIST_BUDDY" -c "Delete :CFBundleIcons" "$APP_PATH/Info.plist" 2>/dev/null || true
+"$PLIST_BUDDY" -c "Delete :CFBundleIcons~ipad" "$APP_PATH/Info.plist" 2>/dev/null || true
+"$PLIST_BUDDY" -c "Add :CFBundleIcons dict" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad dict" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:1 string AppIcon76x76" "$APP_PATH/Info.plist"
+"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:2 string AppIcon83.5x83.5" "$APP_PATH/Info.plist"
+
 if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; then
   echo "构建产物缺少 AppIcon（未生成 Assets.car 且无兜底 PNG）" >&2
   exit 1
