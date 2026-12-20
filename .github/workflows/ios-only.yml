@@ -9,7 +9,7 @@ permissions:
 jobs:
   ios:
     name: iOS (Unsigned IPA)
-    runs-on: macos-15
+    runs-on: macos-14
     timeout-minutes: 60
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
