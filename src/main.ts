@@ -1903,6 +1903,14 @@ const BRAIN_MODEL_PRESETS: Array<{
   supportsVision: boolean;
 }> = [
   {
+    presetId: "deepseek",
+    label: "DeepSeek Direct API",
+    name: "内置大脑",
+    baseUrl: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+    supportsVision: false,
+  },
+  {
     presetId: "magpie",
     label: "Magpie 本地",
     name: "内置大脑",
@@ -1935,14 +1943,6 @@ const BRAIN_MODEL_PRESETS: Array<{
     supportsVision: true,
   },
   {
-    presetId: "deepseek",
-    label: "DeepSeek",
-    name: "内置大脑",
-    baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
-    supportsVision: false,
-  },
-  {
     presetId: "ollama",
     label: "Ollama 本地",
     name: "内置大脑",
@@ -1964,6 +1964,17 @@ const EXTERNAL_AGENT_PRESETS: Array<{
   supportsVision: boolean;
 }> = [
   {
+    presetId: "deepseek",
+    label: "DeepSeek Direct API",
+    kind: "openai_api",
+    name: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+    command: "",
+    args: "",
+    supportsVision: false,
+  },
+  {
     presetId: "openai",
     label: "OpenAI",
     kind: "openai_api",
@@ -1973,17 +1984,6 @@ const EXTERNAL_AGENT_PRESETS: Array<{
     command: "",
     args: "",
     supportsVision: true,
-  },
-  {
-    presetId: "deepseek",
-    label: "DeepSeek",
-    kind: "openai_api",
-    name: "DeepSeek",
-    baseUrl: "https://api.deepseek.com/v1",
-    model: "deepseek-chat",
-    command: "",
-    args: "",
-    supportsVision: false,
   },
   {
     presetId: "openrouter",
@@ -2041,6 +2041,43 @@ const EXTERNAL_AGENT_PRESETS: Array<{
     supportsVision: false,
   },
 ];
+
+// Instinct has no native web chat in this app: this is Telegram bridge
+// configuration only. Saving a bot username neither connects nor verifies
+// a relay; replies need a working Telegram bridge/relay first.
+const INSTINCT_TELEGRAM_BOT_STORAGE_KEY = "maam_instinct_telegram_bot_username";
+const INSTINCT_TELEGRAM_BOT_DEFAULT = "@instinct_telegram_bot";
+
+function normalizeInstinctTelegramBotUsername(value: string): string {
+  const cleaned = value
+    .trim()
+    .replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, "")
+    .replace(/^(?:t\.me|telegram\.me)\//i, "")
+    .replace(/^@+/, "")
+    .split(/[/?#\s]/)[0]
+    .replace(/[^A-Za-z0-9_]/g, "");
+  return cleaned ? `@${cleaned}` : INSTINCT_TELEGRAM_BOT_DEFAULT;
+}
+
+function loadInstinctTelegramBotUsername(): string {
+  try {
+    const raw = localStorage.getItem(INSTINCT_TELEGRAM_BOT_STORAGE_KEY);
+    if (raw && raw.trim()) return normalizeInstinctTelegramBotUsername(raw);
+  } catch {
+    // ignore storage errors
+  }
+  return INSTINCT_TELEGRAM_BOT_DEFAULT;
+}
+
+function saveInstinctTelegramBotUsername(value: string): string {
+  const normalized = normalizeInstinctTelegramBotUsername(value);
+  try {
+    localStorage.setItem(INSTINCT_TELEGRAM_BOT_STORAGE_KEY, normalized);
+  } catch {
+    // ignore storage errors
+  }
+  return normalized;
+}
 
 const ICON_REFRESH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
 const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
@@ -10746,7 +10783,9 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const agents = state.externalAgents ?? [];
     const presetsHtml = EXTERNAL_AGENT_PRESETS.map(
       (p, idx) =>
-        `<button class="skill-preset-chip" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
+        p.presetId === "deepseek"
+          ? `<button class="skill-preset-chip" style="border-color:#10B981;color:#10B981;font-weight:700" title="${escapeHtml(`${p.baseUrl} · ${p.model}`)}" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
+          : `<button class="skill-preset-chip" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
     ).join("");
     const listHtml =
       agents.length === 0
@@ -10854,6 +10893,14 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               ${eModal.editingId ? `<button id="ext-agent-cancel-edit-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("取消编辑")}</button>` : ""}
               <button id="ext-agent-save-btn" class="mini-btn primary-text" type="button" ${saving ? "disabled" : ""}>${saving ? t("保存中...") : eModal.editingId ? t("更新成员") : t("+ 保存成员")}</button>
             </div>
+          </div>
+          <div class="skill-editor-box">
+            <div class="ext-form-head">
+              <span class="skill-editor-title">Instinct Telegram Bridge</span>
+            </div>
+            <div class="modal-hint">Bridge configuration only — not native chat. Instinct has no web chat in this app; messages need a Telegram relay / bot bridge before replies can appear here. Saving the bot username does not connect or verify it.</div>
+            <input id="instinct-telegram-bot-input" class="modal-input" maxlength="64" placeholder="@instinct_telegram_bot" value="${escapeHtml(loadInstinctTelegramBotUsername())}" autocomplete="off" spellcheck="false" aria-label="Instinct Telegram bot username" ${saving ? "disabled" : ""} />
+            <div class="modal-hint">Telegram bot username, stored locally (localStorage). Default: @instinct_telegram_bot</div>
           </div>
           ${eModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(eModal.error))}</div>` : ""}
           <div class="modal-footer">
@@ -15380,6 +15427,31 @@ function renderGroupMessagesHtml(
       `
       : page.messages
           .map((msg: GroupChatMessage) => {
+            // Company model: worker output is internal, only the manager's
+            // final answer reaches the user. Worker messages that need user
+            // action (approval/auth/error) stay visible so nobody is stranded.
+            if (
+              msg.task?.kind === "commander_worker" &&
+              msg.status !== "waiting_approval" &&
+              msg.status !== "needs_auth" &&
+              msg.status !== "error"
+            ) {
+              return "";
+            }
+            // Manager dispatch plan is internal once workers/summary exist for
+            // the same user message; with no dispatch it IS the final answer.
+            if (
+              msg.task?.kind === "commander_plan" &&
+              activeGroup.messages.some(
+                (other) =>
+                  other.id !== msg.id &&
+                  other.task?.userMsgId === msg.task?.userMsgId &&
+                  (other.task?.kind === "commander_worker" ||
+                    other.task?.kind === "commander_summary")
+              )
+            ) {
+              return "";
+            }
             const showTimeDivider = shouldShowChatTimeDivider(prevGroupMsgMs, msg.createdAtMs);
             prevGroupMsgMs = msg.createdAtMs;
             const timeDividerHtml = showTimeDivider
@@ -16213,6 +16285,7 @@ function render(): void {
     "ext-agent-cmd-input",
     "ext-agent-args-input",
     "ext-agent-workdir-input",
+    "instinct-telegram-bot-input",
     "group-chat-input",
     "group-search-input",
     "cue-direct-input",
@@ -26017,6 +26090,20 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
           document.querySelector("#modal-error-box")?.remove();
         }
       });
+    });
+
+  document
+    .querySelector<HTMLInputElement>("#instinct-telegram-bot-input")
+    ?.addEventListener("input", (ev) => {
+      if (modal.kind !== "external-agents" || modal.saving) return;
+      saveInstinctTelegramBotUsername((ev.currentTarget as HTMLInputElement).value);
+    });
+  document
+    .querySelector<HTMLInputElement>("#instinct-telegram-bot-input")
+    ?.addEventListener("change", (ev) => {
+      if (modal.kind !== "external-agents" || modal.saving) return;
+      const input = ev.currentTarget as HTMLInputElement;
+      input.value = saveInstinctTelegramBotUsername(input.value);
     });
 
   document.querySelector("#ext-agent-save-btn")?.addEventListener("click", async () => {
