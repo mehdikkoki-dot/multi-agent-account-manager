@@ -1,0 +1,90 @@
+name: Build installers
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS (Unsigned IPA)
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check optional private extension overlay
+        id: pro_overlay
+        env:
+          PRO_REPO_DEPLOY_KEY: ${{ secrets.PRO_REPO_DEPLOY_KEY }}
+          PRO_REPO_TOKEN: ${{ secrets.PRO_REPO_TOKEN }}
+          PRO_REPO: ${{ secrets.PRO_REPO }}
+        shell: bash
+        run: |
+          if [ -n "$PRO_REPO" ] && [ -n "$PRO_REPO_DEPLOY_KEY" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "auth=ssh" >> "$GITHUB_OUTPUT"
+          elif [ -n "$PRO_REPO" ] && [ -n "$PRO_REPO_TOKEN" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "auth=token" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "auth=none" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout private extension overlay (SSH)
+        if: steps.pro_overlay.outputs.auth == 'ssh'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ secrets.PRO_REPO }}
+          ssh-key: ${{ secrets.PRO_REPO_DEPLOY_KEY }}
+          path: .pro-overlay
+          persist-credentials: false
+      - name: Checkout private extension overlay (Token)
+        if: steps.pro_overlay.outputs.auth == 'token'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ secrets.PRO_REPO }}
+          token: ${{ secrets.PRO_REPO_TOKEN }}
+          path: .pro-overlay
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - name: Apply private extension overlay
+        if: steps.pro_overlay.outputs.enabled == 'true'
+        shell: bash
+        run: node .pro-overlay/scripts/apply-pro.mjs
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.25.x'
+          cache-dependency-path: src-tauri/mobile-sing-box/go.sum
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ./src-tauri -> target
+      - name: Ensure iOS CLI dependencies
+        run: |
+          for pkg in xcodegen libimobiledevice cocoapods; do
+            brew list "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
+      - run: npm ci
+      - name: Build unsigned iOS IPA
+        env:
+          DIEHAO_SERVER_URL: ${{ secrets.DIEHAO_SERVER_URL }}
+          DIEHAO_PRO_PUBLIC_KEY_B64: ${{ secrets.DIEHAO_PRO_PUBLIC_KEY_B64 }}
+          MAAM_RELAY_URL: ${{ secrets.MAAM_RELAY_URL }}
+        run: bash scripts/build-ios-ipa.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ios-unsigned-ipa
+          path: src-tauri/target/ios/account-manager-ios-unsigned.ipa
+          if-no-files-found: error
+
