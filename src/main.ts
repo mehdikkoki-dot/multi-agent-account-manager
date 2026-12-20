@@ -1856,7 +1856,7 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   gemini: { src: "/logos/gemini.svg", fullBleed: true },
 };
 
-const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "gemini"]);
+const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set([]);
 
 function isUnsupportedProvider(provider?: ProviderInfo | null): boolean {
   if (!provider) return false;
@@ -6228,6 +6228,7 @@ const BRAIN_PROTOCOL_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   "xiaodou",
   "dot",
   "gemini",
+  "instinct",
 ]);
 
 function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnapshot): string {
@@ -6237,6 +6238,7 @@ function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnaps
   if (providerId === "xiaodou") return t("小豆");
   if (providerId === "dot") return "Dot";
   if (providerId === "gemini") return "Gemini";
+  if (providerId === "instinct") return "Instinct";
   const prov = state?.providers.find((p) => p.id === providerId);
   return prov ? localizeProviderShortName(prov) : providerId;
 }
@@ -15058,7 +15060,7 @@ function formatComposerHintText(
   draft: string,
   selectedTargets: AccountKey[],
   members: Array<{ key: AccountKey; alias: string; categoryId: string }>,
-  workflowMode: GroupWorkflowMode = "parallel",
+  workflowMode: GroupWorkflowMode = "commander",
   maxRelayHops = 2,
   selectedAutoChannels: Array<{ id: string; label: string }> = []
 ): string {
@@ -15648,7 +15650,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
     `;
   }
 
-  const workflowMode: GroupWorkflowMode = activeGroup.workflowMode ?? "parallel";
+  const workflowMode: GroupWorkflowMode = activeGroup.workflowMode ?? "commander";
   const maxRelayHops = activeGroup.maxRelayHops ?? 2;
   const allowRelayReturn = activeGroup.allowRelayReturn !== false;
   const relayTemplates = activeGroup.relayTemplates ?? [];
@@ -19022,7 +19024,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (modal.kind !== "none" || !state.activeGroupId) return;
       const mode = btn.dataset.workflowMode as GroupWorkflowMode | undefined;
       const activeGroup = state.groupChats.find((g) => g.id === state.activeGroupId);
-      if (!mode || !activeGroup || (activeGroup.workflowMode ?? "parallel") === mode) return;
+      if (!mode || !activeGroup || (activeGroup.workflowMode ?? "commander") === mode) return;
       await callCommand("update_group_workflow", {
         groupId: activeGroup.id,
         workflowMode: mode,
@@ -19115,7 +19117,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const current = activeGroup.crossMemberContext !== false;
       await callCommand("update_group_workflow", {
         groupId: activeGroup.id,
-        workflowMode: activeGroup.workflowMode ?? "parallel",
+        workflowMode: activeGroup.workflowMode ?? "commander",
         maxRelayHops: activeGroup.maxRelayHops ?? 2,
         commander: activeGroup.commander ?? null,
         crossMemberContext: !current,
