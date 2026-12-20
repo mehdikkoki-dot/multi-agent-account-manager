@@ -1,0 +1,175 @@
+:root {
+  color-scheme: dark;
+  --e: #10b981;
+  background: #000000;
+  color: white;
+  font: 16px/1.6 system-ui;
+}
+* {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+body {
+  margin: auto;
+  max-width: 640px;
+  padding: env(safe-area-inset-top) 6% calc(115px + env(safe-area-inset-bottom));
+}
+header,
+nav,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+header {
+  direction: ltr;
+  justify-content: space-between;
+  height: 76px;
+  letter-spacing: -0.5px;
+  font-size: 19px;
+}
+svg {
+  width: 26px;
+  height: 26px;
+  stroke: currentColor;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+header svg {
+  color: var(--e);
+  width: 36px;
+  height: 36px;
+  stroke-width: 3;
+}
+h1 {
+  font-size: 30px;
+  margin: 12px 0 18px;
+}
+h2 {
+  font-size: 18px;
+  margin: 26px 0 5px;
+}
+small,
+p,
+nav button {
+  color: #a4aaa8;
+}
+small {
+  display: block;
+  font-size: 13px;
+}
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+button {
+  min-height: 44px;
+}
+button:active {
+  transform: scale(0.97);
+}
+.row {
+  border-bottom: 1px solid #222;
+  padding: 14px 0;
+  text-align: right;
+  width: 100%;
+}
+.row div {
+  flex: 1;
+}
+.row strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #333;
+  border-radius: 50%;
+  font-weight: 600;
+}
+.lead {
+  border: 1px solid var(--e);
+  border-radius: 20px;
+  padding: 18px 14px;
+  background: linear-gradient(120deg, #10b98122, transparent);
+}
+.lead i,
+.primary {
+  background: var(--e);
+  color: black;
+}
+.primary,
+input,
+textarea {
+  display: block;
+  width: 100%;
+  border-radius: 14px;
+  padding: 13px;
+  margin-top: 18px;
+}
+.primary {
+  font-weight: bold;
+}
+input,
+textarea {
+  border: 1px solid #444;
+  cursor: text;
+  outline-color: var(--e);
+}
+nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: black;
+  border-top: 1px solid #252525;
+  justify-content: space-evenly;
+  gap: 0;
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom));
+}
+nav button {
+  font-size: 13px;
+  min-width: 60px;
+}
+nav svg {
+  display: block;
+  margin: auto auto 4px;
+}
+.active,
+.link,
+output,
+article b {
+  color: var(--e);
+}
+article {
+  white-space: pre-wrap;
+  padding: 14px 0;
+  border-bottom: 1px solid #222;
+}
+output {
+  display: block;
+  margin-top: 14px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main {
+    animation: enter 0.2s;
+  }
+  @keyframes enter {
+    from {
+      opacity: 0.4;
+      transform: translateY(4px);
+    }
+  }
+}

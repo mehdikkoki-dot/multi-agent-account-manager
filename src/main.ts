@@ -1856,7 +1856,7 @@ const PROVIDER_LOGOS: Record<string, ProviderLogoSpec> = {
   gemini: { src: "/logos/gemini.svg", fullBleed: true },
 };
 
-const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set<string>([]);
+const UNSUPPORTED_BUILTIN_PROVIDER_IDS = new Set(["grok", "instinct", "gemini"]);
 
 function isUnsupportedProvider(provider?: ProviderInfo | null): boolean {
   if (!provider) return false;
@@ -1935,6 +1935,14 @@ const BRAIN_MODEL_PRESETS: Array<{
     supportsVision: true,
   },
   {
+    presetId: "deepseek",
+    label: "DeepSeek",
+    name: "内置大脑",
+    baseUrl: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+    supportsVision: false,
+  },
+  {
     presetId: "ollama",
     label: "Ollama 本地",
     name: "内置大脑",
@@ -1965,6 +1973,17 @@ const EXTERNAL_AGENT_PRESETS: Array<{
     command: "",
     args: "",
     supportsVision: true,
+  },
+  {
+    presetId: "deepseek",
+    label: "DeepSeek",
+    kind: "openai_api",
+    name: "DeepSeek",
+    baseUrl: "https://api.deepseek.com/v1",
+    model: "deepseek-chat",
+    command: "",
+    args: "",
+    supportsVision: false,
   },
   {
     presetId: "openrouter",
@@ -2022,30 +2041,6 @@ const EXTERNAL_AGENT_PRESETS: Array<{
     supportsVision: false,
   },
 ];
-
-// Instinct has no native web chat in this app: it answers on Telegram
-// (@instinct_telegram_bot) through a dedicated bridge bot. The token is
-// the only value entered here: the Sawti Company group is matched by name
-// and Instinct's bot ID is resolved by the backend from Telegram itself.
-const INSTINCT_BRIDGE_TOKEN_KEY = "maam_instinct_bridge_token";
-// Legacy fields from the three-input setup; cleared so they cannot confuse.
-const INSTINCT_BRIDGE_LEGACY_KEYS = [
-  "maam_instinct_bridge_group_id",
-  "maam_instinct_bridge_bot_user_id",
-  "maam_instinct_telegram_bot_username",
-];
-
-function loadInstinctBridgeToken(): string {
-  try { return localStorage.getItem(INSTINCT_BRIDGE_TOKEN_KEY) || ""; } catch { return ""; }
-}
-
-function pushInstinctBridgeConfig(): void {
-  try {
-    for (const key of INSTINCT_BRIDGE_LEGACY_KEYS) localStorage.removeItem(key);
-  } catch { /* ignore storage errors */ }
-  const token = loadInstinctBridgeToken().trim();
-  void invoke("set_instinct_telegram_bridge", { token }).catch(() => {});
-}
 
 const ICON_REFRESH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
 const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
@@ -2321,7 +2316,7 @@ function loadSavedThemeMode(): ThemeMode {
   } catch {
     // ignore storage errors
   }
-  return "dark";
+  return "system";
 }
 
 function effectiveTheme(): "light" | "dark" {
@@ -4502,7 +4497,7 @@ function renderDesktopLeftRail(state: ManagerSnapshot): string {
                </button>`
             : ""
         }
-        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("加入 AI 交流群 · QQ 1134249277")}" type="button">
+        <button id="community-btn" class="wx-rail-util-btn" title="${tHtml("加入 AI 交流群 · QQ 1138663613")}" type="button">
           ${ICON_COMMUNITY}
         </button>
         <button id="sponsor-btn" class="wx-rail-util-btn" title="${tHtml("Token 赞助 · 支持项目持续维护")}" type="button">
@@ -6233,8 +6228,6 @@ const BRAIN_PROTOCOL_PROVIDERS: ReadonlySet<ProviderId> = new Set([
   "xiaodou",
   "dot",
   "gemini",
-  "instinct",
-  "deepseek",
 ]);
 
 function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnapshot): string {
@@ -6244,8 +6237,6 @@ function getBrainProviderShortLabel(providerId: ProviderId, state?: ManagerSnaps
   if (providerId === "xiaodou") return t("小豆");
   if (providerId === "dot") return "Dot";
   if (providerId === "gemini") return "Gemini";
-  if (providerId === "instinct") return "Instinct";
-  if (providerId === "deepseek") return "DeepSeek";
   const prov = state?.providers.find((p) => p.id === providerId);
   return prov ? localizeProviderShortName(prov) : providerId;
 }
@@ -8083,28 +8074,28 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const wechatQrSrc = info?.wechatQrDataUrl || "/community-wechat-qr.jpg";
     const qqQr2Src = info?.qr2DataUrl || "/community-qr-2.jpg";
     const wechatQr2Src = info?.wechatQr2DataUrl || "/community-wechat-qr-2.jpg";
-    const groupNumber = info?.wechatId || "1134249277";
-    const groupNumber2 = info?.qqGroup2 || "1130656944";
+    const groupNumber = info?.wechatId || "550964438";
+    const groupNumber2 = info?.qqGroup2 || "1138663613";
     const telegramUrl = info?.telegramUrl || "https://t.me/+MvesIGdQFGxiODk9";
     const qrBody = modal.loading
       ? `<div class="community-qr-placeholder"><div class="community-spinner"></div><span>${tHtml("正在获取最新交流群二维码…")}</span></div>`
       : `
         <div class="community-qr-grid">
           <div class="community-qr-item">
-            <div class="community-qr-label">${tHtml("QQ 交流 2群")}</div>
-            <div class="community-qr-frame"><img src="${escapeHtml(qqQr2Src)}" alt="${tHtml("QQ 交流 2群")}" class="community-qr-img" /></div>
+            <div class="community-qr-label">${tHtml("QQ 交流 3群")}</div>
+            <div class="community-qr-frame"><img src="${escapeHtml(qqQr2Src)}" alt="${tHtml("QQ 交流 3群")}" class="community-qr-img" /></div>
           </div>
           <div class="community-qr-item">
-            <div class="community-qr-label">${tHtml("微信交流 2群")}</div>
-            <div class="community-qr-frame"><img src="${escapeHtml(wechatQr2Src)}" alt="${tHtml("微信交流 2群")}" class="community-qr-img" /></div>
+            <div class="community-qr-label">${tHtml("微信交流 3群")}</div>
+            <div class="community-qr-frame"><img src="${escapeHtml(wechatQr2Src)}" alt="${tHtml("微信交流 3群")}" class="community-qr-img" /></div>
           </div>
           <div class="community-qr-item">
-            <div class="community-qr-label">${tHtml("QQ 交流 1群")}</div>
-            <div class="community-qr-frame"><img src="${escapeHtml(qqQrSrc)}" alt="${tHtml("QQ 交流 1群")}" class="community-qr-img" /></div>
+            <div class="community-qr-label">${tHtml("作者 QQ")}</div>
+            <div class="community-qr-frame"><img src="${escapeHtml(qqQrSrc)}" alt="${tHtml("作者 QQ")}" class="community-qr-img" /></div>
           </div>
           <div class="community-qr-item">
-            <div class="community-qr-label">${tHtml("微信交流 1群")}</div>
-            <div class="community-qr-frame"><img src="${escapeHtml(wechatQrSrc)}" alt="${tHtml("微信交流 1群")}" class="community-qr-img" /></div>
+            <div class="community-qr-label">${tHtml("作者微信")}</div>
+            <div class="community-qr-frame"><img src="${escapeHtml(wechatQrSrc)}" alt="${tHtml("作者微信")}" class="community-qr-img" /></div>
           </div>
         </div>
       `;
@@ -8115,12 +8106,12 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <div class="modal-title">${escapeHtml(t(info?.title || "加入「叠号」AI交流群"))}</div>
           <div class="modal-desc">${escapeHtml(t(info?.subtitle || "问题反馈 · 许愿新 AI 平台适配 · 交流多账号玩法"))}</div>
           <div class="community-qr-stage">${qrBody}</div>
-          <div class="community-tip-box">${escapeHtml(t(info?.groupTip || "1群已满可加2群：QQ 2群 1130656944 / 1群 1134249277，或扫码加入微信群 / Telegram 群组。"))}</div>
+          <div class="community-tip-box">${escapeHtml(t(info?.groupTip || "1/2群已满可加3群：QQ 3群 1138663613，或扫码加入微信 3群 / 添加作者 QQ 550964438 或个人微信。"))}</div>
           <div class="community-wechat-row">
-            <span>${tHtml("QQ 2群：")}<code>${escapeHtml(groupNumber2)}</code></span>
+            <span>${tHtml("QQ 3群：")}<code>${escapeHtml(groupNumber2)}</code></span>
             <button class="btn mini-test-btn" data-copy-wechat="${escapeHtml(groupNumber2)}" type="button">${tHtml("复制群号")}</button>
-            <span>${tHtml("QQ 1群：")}<code>${escapeHtml(groupNumber)}</code></span>
-            <button id="community-copy-wechat-btn" class="btn mini-test-btn" data-copy-wechat="${escapeHtml(groupNumber)}" type="button">${tHtml("复制群号")}</button>
+            <span>${tHtml("作者 QQ：")}<code>${escapeHtml(groupNumber)}</code></span>
+            <button id="community-copy-wechat-btn" class="btn mini-test-btn" data-copy-wechat="${escapeHtml(groupNumber)}" type="button">${tHtml("复制 QQ 号")}</button>
           </div>
           <div class="community-wechat-row">
             <span>${tHtml("Telegram 群组：")}</span>
@@ -9404,7 +9395,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   )
                   .join("")}
                 <div class="settings-nav-footer">
-                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("QQ 群 1134249277 · 微信群 · Telegram 群")}">
+                  <button id="settings-community-btn" class="settings-nav-link" type="button" title="${tHtml("QQ 群 1138663613 · 微信群 · Telegram 群")}">
                     <span class="settings-nav-link-icon">${ICON_COMMUNITY}</span>
                     <span>${tHtml("AI 交流群")}</span>
                   </button>
@@ -10753,9 +10744,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
     const agents = state.externalAgents ?? [];
     const presetsHtml = EXTERNAL_AGENT_PRESETS.map(
       (p, idx) =>
-        p.presetId === "deepseek"
-          ? `<button class="skill-preset-chip" style="border-color:#10B981;color:#10B981;font-weight:700" title="${escapeHtml(`${p.baseUrl} · ${p.model}`)}" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
-          : `<button class="skill-preset-chip" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
+        `<button class="skill-preset-chip" data-ext-preset-idx="${idx}" type="button" ${saving ? "disabled" : ""}>+ ${escapeHtml(t(p.label))}</button>`
     ).join("");
     const listHtml =
       agents.length === 0
@@ -10863,13 +10852,6 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               ${eModal.editingId ? `<button id="ext-agent-cancel-edit-btn" class="mini-btn" type="button" ${saving ? "disabled" : ""}>${tHtml("取消编辑")}</button>` : ""}
               <button id="ext-agent-save-btn" class="mini-btn primary-text" type="button" ${saving ? "disabled" : ""}>${saving ? t("保存中...") : eModal.editingId ? t("更新成员") : t("+ 保存成员")}</button>
             </div>
-          </div>
-          <div class="skill-editor-box">
-            <div class="ext-form-head">
-              <span class="skill-editor-title">Instinct Telegram Bridge</span>
-            </div>
-            <div class="modal-hint">Instinct answers on Telegram (@instinct_telegram_bot), not web chat. Paste your bridge bot token only — the Sawti Company group and Instinct bot are found automatically. /instinct messages go through the bridge and replies return in the group. Enable Bot-to-Bot Communication Mode on both bots.</div>
-            <input id="instinct-bridge-token-input" class="modal-input" type="password" placeholder="Your bridge bot token (stored only on this device)" value="${escapeHtml(loadInstinctBridgeToken())}" autocomplete="off" spellcheck="false" aria-label="Bridge bot token" ${saving ? "disabled" : ""} />
           </div>
           ${eModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(eModal.error))}</div>` : ""}
           <div class="modal-footer">
@@ -13030,7 +13012,7 @@ function renderMobileMeTab(state: ManagerSnapshot): string {
             <span class="me-cell-icon">${ICON_COMMUNITY}</span>
             <span class="me-cell-main">
               <span class="me-cell-label">${tHtml("AI 交流群")}</span>
-              <span class="me-cell-sub">${tHtml("QQ 群 1134249277 · 微信群 · Telegram 群")}</span>
+              <span class="me-cell-sub">${tHtml("QQ 群 1138663613 · 微信群 · Telegram 群")}</span>
             </span>
             <span class="me-cell-arrow">›</span>
           </button>
@@ -15076,7 +15058,7 @@ function formatComposerHintText(
   draft: string,
   selectedTargets: AccountKey[],
   members: Array<{ key: AccountKey; alias: string; categoryId: string }>,
-  workflowMode: GroupWorkflowMode = "commander",
+  workflowMode: GroupWorkflowMode = "parallel",
   maxRelayHops = 2,
   selectedAutoChannels: Array<{ id: string; label: string }> = []
 ): string {
@@ -15396,31 +15378,6 @@ function renderGroupMessagesHtml(
       `
       : page.messages
           .map((msg: GroupChatMessage) => {
-            // Company model: worker output is internal, only the manager's
-            // final answer reaches the user. Worker messages that need user
-            // action (approval/auth/error) stay visible so nobody is stranded.
-            if (
-              msg.task?.kind === "commander_worker" &&
-              msg.status !== "waiting_approval" &&
-              msg.status !== "needs_auth" &&
-              msg.status !== "error"
-            ) {
-              return "";
-            }
-            // Manager dispatch plan is internal once workers/summary exist for
-            // the same user message; with no dispatch it IS the final answer.
-            if (
-              msg.task?.kind === "commander_plan" &&
-              activeGroup.messages.some(
-                (other) =>
-                  other.id !== msg.id &&
-                  other.task?.userMsgId === msg.task?.userMsgId &&
-                  (other.task?.kind === "commander_worker" ||
-                    other.task?.kind === "commander_summary")
-              )
-            ) {
-              return "";
-            }
             const showTimeDivider = shouldShowChatTimeDivider(prevGroupMsgMs, msg.createdAtMs);
             prevGroupMsgMs = msg.createdAtMs;
             const timeDividerHtml = showTimeDivider
@@ -15496,9 +15453,6 @@ function renderGroupMessagesHtml(
             const unconfirmed = Boolean(msg.task?.submissionUnconfirmed);
             const isDot = senderKey?.providerId === "dot";
             const waitingDispatch = msg.task?.awaitDispatch && isRunning(msg);
-            const instinctTelegram = senderKey?.providerId === "instinct" && senderKey.uuid === "sawti-telegram-instinct";
-            const internalCompanyWorker = activeGroup.name.trim().toLowerCase() === "sawti company"
-              && msg.task?.kind === "commander_worker";
             const isCommanderSummary = msg.task?.kind === "commander_summary";
             const canContinueCommander = msg.status === "done" && msg.task?.hasDispatch &&
               !activeGroup.messages.some((other) =>
@@ -15511,7 +15465,7 @@ function renderGroupMessagesHtml(
                 other.task?.userMsgId === msg.task?.userMsgId &&
                 other.hopDepth === msg.hopDepth && isRunning(other)
               );
-            const jumpAttrs = senderKey && !instinctTelegram
+            const jumpAttrs = senderKey
               ? meta?.isExternal
                 ? `data-open-ext-agent-id="${escapeHtml(senderKey.uuid)}"`
                 : `data-jump-provider="${escapeHtml(senderKey.providerId)}" data-jump-uuid="${escapeHtml(senderKey.uuid)}"`
@@ -15520,7 +15474,7 @@ function renderGroupMessagesHtml(
               msg.status === "queued"
                 ? `<span class="group-status-pill queued">${tHtml("候场中")}</span>`
                 : msg.status === "sending"
-                  ? `<span class="group-status-pill sending">${instinctTelegram ? "Waiting for Telegram…" : tHtml("思考中…")}</span>`
+                  ? `<span class="group-status-pill sending">${tHtml("思考中…")}</span>`
                   : msg.status === "streaming"
                     ? `<span class="group-status-pill streaming">${waitingDispatch ? tHtml("等待派单") : tHtml("输入中…")}</span>`
                     : msg.status === "waiting_approval"
@@ -15657,7 +15611,7 @@ function renderGroupMessagesHtml(
                     ${statusPill}
                   </div>
                   <div class="group-bubble assistant ${msg.status === "needs_auth" || msg.status === "waiting_approval" ? "needs-auth" : msg.status === "error" ? "has-error" : ""}">
-                    ${internalCompanyWorker ? `<details class="sawti-worker-output"><summary>Internal work · ${escapeHtml(senderDisplayName)}</summary>${bodyContent}</details>` : bodyContent}
+                    ${bodyContent}
                     ${noteActionsHtml}
                     ${groupApprovalCard}
                     ${authCard}
@@ -15694,7 +15648,7 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
     `;
   }
 
-  const workflowMode: GroupWorkflowMode = activeGroup.workflowMode ?? "commander";
+  const workflowMode: GroupWorkflowMode = activeGroup.workflowMode ?? "parallel";
   const maxRelayHops = activeGroup.maxRelayHops ?? 2;
   const allowRelayReturn = activeGroup.allowRelayReturn !== false;
   const relayTemplates = activeGroup.relayTemplates ?? [];
@@ -16017,12 +15971,6 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   return `
     <main class="group-chat-stage">
       ${isMobile ? mobileHeaderHtml : desktopHeaderHtml}
-      ${activeGroup.name.trim().toLowerCase() === "sawti company" ? `
-        <div class="sawti-company-tools">
-          <span>Sawti Company · Commander</span>
-          ${isMobile ? "" : '<button class="mini-btn" type="button" data-open-sawti-deepseek="app">DeepSeek in app</button>'}
-          <button class="mini-btn" type="button" data-open-sawti-deepseek="browser">DeepSeek in browser</button>
-        </div>` : ""}
       ${
         groupSearchOpen
           ? `<div class="chat-search-bar">
@@ -16263,7 +16211,6 @@ function render(): void {
     "ext-agent-cmd-input",
     "ext-agent-args-input",
     "ext-agent-workdir-input",
-    "instinct-bridge-token-input",
     "group-chat-input",
     "group-search-input",
     "cue-direct-input",
@@ -17099,15 +17046,6 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
-  document.querySelectorAll<HTMLButtonElement>("[data-open-sawti-deepseek]").forEach((button) => {
-    button.addEventListener("click", () => {
-      void invoke("open_sawti_deepseek", {
-        external: button.dataset.openSawtiDeepseek === "browser",
-      }).catch((error: unknown) => {
-        window.alert(String(error) + " Use the browser option if in-app sign-in is unavailable.");
-      });
-    });
-  });
   const openAccountModal = async () => {
     if (modal.kind !== "none") return;
     const acct = snapshot?.cloudAccount;
@@ -19084,7 +19022,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (modal.kind !== "none" || !state.activeGroupId) return;
       const mode = btn.dataset.workflowMode as GroupWorkflowMode | undefined;
       const activeGroup = state.groupChats.find((g) => g.id === state.activeGroupId);
-      if (!mode || !activeGroup || (activeGroup.workflowMode ?? "commander") === mode) return;
+      if (!mode || !activeGroup || (activeGroup.workflowMode ?? "parallel") === mode) return;
       await callCommand("update_group_workflow", {
         groupId: activeGroup.id,
         workflowMode: mode,
@@ -19177,7 +19115,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const current = activeGroup.crossMemberContext !== false;
       await callCommand("update_group_workflow", {
         groupId: activeGroup.id,
-        workflowMode: activeGroup.workflowMode ?? "commander",
+        workflowMode: activeGroup.workflowMode ?? "parallel",
         maxRelayHops: activeGroup.maxRelayHops ?? 2,
         commander: activeGroup.commander ?? null,
         crossMemberContext: !current,
@@ -26079,16 +26017,6 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       });
     });
 
-  document
-    .querySelector<HTMLInputElement>("#instinct-bridge-token-input")
-    ?.addEventListener("input", (ev) => {
-      if (modal.kind !== "external-agents" || modal.saving) return;
-      try {
-        localStorage.setItem(INSTINCT_BRIDGE_TOKEN_KEY, (ev.currentTarget as HTMLInputElement).value.trim());
-      } catch { /* ignore storage errors */ }
-      pushInstinctBridgeConfig();
-    });
-
   document.querySelector("#ext-agent-save-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "external-agents" || modal.saving) return;
     const currentModal = modal;
@@ -29086,5 +29014,4 @@ function bindImChannelEvents(): void {
     return false;
   };
 
-pushInstinctBridgeConfig();
 void bootstrap();
