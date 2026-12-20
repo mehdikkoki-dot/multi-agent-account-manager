@@ -8,16 +8,23 @@ workflows:
       vars:
         CARGO_TERM_COLOR: always
     scripts:
-      - name: Install Rust, iOS target and XcodeGen
+      - name: Install Rust, Go, iOS target and tools
         script: |
           set -e
           xcodebuild -version
+          NODE_MAJOR=$(node -p "process.versions.node.split('.')[0]")
+          if [ "$NODE_MAJOR" -lt 22 ]; then
+            brew install node@22
+            export PATH="$(brew --prefix node@22)/bin:$PATH"
+          fi
           node --version
           npm --version
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
+          for pkg in xcodegen libimobiledevice cocoapods go; do
+            brew list --formula "$pkg" >/dev/null 2>&1 || brew install "$pkg"
+          done
           xcodegen --version
+          go version
+          pod --version
           if ! command -v cargo >/dev/null 2>&1; then
             curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
           fi
@@ -28,11 +35,13 @@ workflows:
       - name: Install JavaScript dependencies
         script: |
           set -e
+          export PATH="$(brew --prefix node@22 2>/dev/null)/bin:$PATH"
+          node --version
           npm ci
       - name: Build unsigned iOS IPA
         script: |
           set -e
-          export PATH="$HOME/.cargo/bin:$PATH"
+          export PATH="$HOME/.cargo/bin:$(brew --prefix node@22 2>/dev/null)/bin:$PATH"
           bash scripts/build-ios-ipa.sh
           ls -lh src-tauri/target/ios/*.ipa
     artifacts:
