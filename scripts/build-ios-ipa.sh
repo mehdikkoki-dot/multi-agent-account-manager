@@ -66,6 +66,25 @@ for sdk_dep in ("CoreFoundation.framework", "SystemConfiguration.framework", "li
             text = text.replace(anchor, f"{anchor}      {dep_line}\n", 1)
 
 text = text.replace("      PRODUCT_NAME: 叠号\n", "      PRODUCT_NAME: AccountManager\n")
+# Ensure the account-session Swift package is linked: its @_cdecl
+# init_plugin_account_session is only referenced from Rust, and newer
+# Xcode/tauri-cli combos can generate project.yml without the plugin
+# package, failing at link time with an undefined symbol.
+if "account-session" not in text:
+    if "packages:\n" in text:
+        text = text.replace(
+            "packages:\n",
+            "packages:\n  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n",
+            1,
+        )
+    anchor_dep = "      - sdk: WebKit.framework\n"
+    if anchor_dep in text:
+        text = text.replace(
+            anchor_dep,
+            "      - package: tauri-plugin-account-session\n" + anchor_dep,
+            1,
+        )
+
 if "        CFBundleDisplayName:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
