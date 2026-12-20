@@ -1,6 +1,7 @@
 //! Dedicated, opt-in Bot API bridge for one company group. Never passes app
 //! history, attachments, account cookies, or tool directives to/from Telegram.
 use serde_json::{json, Value};
+use std::sync::{OnceLock, RwLock};
 use std::time::Duration;
 
 pub const USERNAME: &str = "instinct_telegram_bot";
@@ -16,17 +17,63 @@ pub struct Config {
   bot_user_id: i64,
 }
 
+#[derive(Clone)]
+struct RuntimeConfig {
+  group_id: String,
+  token: String,
+  bot_user_id: i64,
+}
+
+fn runtime_config() -> &'static RwLock<Option<RuntimeConfig>> {
+  static RUNTIME: OnceLock<RwLock<Option<RuntimeConfig>>> = OnceLock::new();
+  RUNTIME.get_or_init(|| RwLock::new(None))
+}
+
+fn valid_token(token: &str) -> bool {
+  let Some((id, secret)) = token.split_once(':') else { return false };
+  !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) && secret.len() >= 16
+    && secret.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
+/// In-app bridge settings (entered by the user in the app, never logged).
+/// Empty token clears the runtime config.
+pub fn set_runtime_config(group_id: &str, token: &str, bot_user_id: i64) -> Result<(), &'static str> {
+  let mut guard = runtime_config().write().map_err(|_| "bridge config unavailable")?;
+  if token.trim().is_empty() {
+    *guard = None;
+    return Ok(());
+  }
+  if group_id.trim().is_empty() || !valid_token(token.trim()) || bot_user_id <= 0 {
+    return Err("invalid Telegram bridge configuration");
+  }
+  let bridge_id: i64 = token.trim().split(':').next().and_then(|v| v.parse().ok())
+    .ok_or("invalid Telegram bridge configuration")?;
+  if bridge_id == bot_user_id {
+    return Err("bridge bot must differ from Instinct bot");
+  }
+  *guard = Some(RuntimeConfig {
+    group_id: group_id.trim().to_string(),
+    token: token.trim().to_string(),
+    bot_user_id,
+  });
+  Ok(())
+}
+
 impl Config {
   pub fn for_group(group_id: &str) -> Option<Self> {
+    if let Ok(guard) = runtime_config().read() {
+      if let Some(cfg) = guard.as_ref().filter(|c| c.group_id == group_id) {
+        return Some(Self { token: cfg.token.clone(), bot_user_id: cfg.bot_user_id });
+      }
+    }
     if std::env::var("SAWTI_TELEGRAM_GROUP_ID").ok()?.trim() != group_id {
       return None;
     }
     let token = read_token()?;
-    let (id, secret) = token.split_once(':')?;
-    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_digit()) || secret.len() < 16
-      || !secret.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-') {
+    if !valid_token(&token) {
       return None;
     }
+    let id = token.split(':').next()?;
     let bot_user_id: i64 = std::env::var("SAWTI_INSTINCT_TELEGRAM_USER_ID").ok()?.parse().ok()?;
     (bot_user_id > 0 && id.parse::<i64>().ok()? != bot_user_id)
       .then_some(Self { token, bot_user_id })
@@ -183,6 +230,17 @@ mod tests {
       assert_eq!(opted_in_text(input), None);
     }
     assert_eq!(opted_in_text(&format!("/instinct {}", "🦊".repeat(2049))), None);
+  }
+
+  #[test]
+  fn runtime_config_validates_and_scopes_to_group() {
+    assert!(set_runtime_config("g1", "123456:abcdefghijklmnop", 42).is_ok());
+    assert!(Config::for_group("g1").is_some());
+    assert!(Config::for_group("other").is_none());
+    assert!(set_runtime_config("g1", "bad", 42).is_err());
+    assert!(set_runtime_config("g1", "42:abcdefghijklmnop", 42).is_err());
+    assert!(set_runtime_config("", "", 0).is_ok());
+    assert!(Config::for_group("g1").is_none());
   }
 
   #[test]

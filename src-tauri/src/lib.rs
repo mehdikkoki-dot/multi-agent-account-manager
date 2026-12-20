@@ -3374,6 +3374,12 @@ async fn open_sawti_deepseek(app: AppHandle, external: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
+fn set_instinct_telegram_bridge(group_id: String, token: String, bot_user_id: i64) -> Result<(), String> {
+  crate::sawti_telegram::set_runtime_config(&group_id, &token, bot_user_id)
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 async fn get_community_qr(force: Option<bool>) -> Result<updater::CommunityQrInfo, String> {
   updater::fetch_community_qr(force.unwrap_or(false)).await
 }
@@ -4025,6 +4031,7 @@ pub fn run() {
       window_control,
       open_external_url,
       open_sawti_deepseek,
+      set_instinct_telegram_bridge,
       export_sync_bundle,
       import_sync_bundle,
       start_lan_sync_share,

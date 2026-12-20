@@ -35,6 +35,10 @@ impl ProviderId {
     Self("instinct".to_string())
   }
 
+  pub fn deepseek() -> Self {
+    Self("deepseek".to_string())
+  }
+
   pub fn api() -> Self {
     Self("api".to_string())
   }
@@ -75,6 +79,10 @@ impl ProviderId {
     self.0 == "instinct"
   }
 
+  pub fn is_deepseek(&self) -> bool {
+    self.0 == "deepseek"
+  }
+
   pub fn is_api(&self) -> bool {
     self.0 == "api"
   }
@@ -91,7 +99,7 @@ impl ProviderId {
   pub fn is_builtin(&self) -> bool {
     matches!(
       self.as_str(),
-      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok"
+      "muse" | "hark" | "cue" | "xiaodou" | "dot" | "gemini" | "instinct" | "grok" | "deepseek"
     )
   }
 
@@ -219,6 +227,16 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
       ],
     },
     builtin_web_provider("instinct", "Instinct", "https://app.instinct.com/", &["instinct.com"]),
+    // DeepSeek website account (chat.deepseek.com), never the API.
+    builtin_web_provider(
+      "deepseek",
+      "DeepSeek",
+      "https://chat.deepseek.com/",
+      &[
+        "deepseek.com", "accounts.google.com", "appleid.apple.com",
+        "idmsa.apple.com", "github.com",
+      ],
+    ),
     builtin_web_provider(
       "grok",
       "Grok Bot",
