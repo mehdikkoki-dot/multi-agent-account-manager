@@ -1,0 +1,39 @@
+workflows:
+  ios-unsigned-ipa:
+    name: iOS unsigned IPA
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      vars:
+        CARGO_TERM_COLOR: always
+    scripts:
+      - name: Install Rust, iOS target and XcodeGen
+        script: |
+          set -e
+          xcodebuild -version
+          node --version
+          npm --version
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          fi
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add aarch64-apple-ios
+          rustc --version
+          cargo --version
+      - name: Install JavaScript dependencies
+        script: |
+          set -e
+          npm ci
+      - name: Build unsigned iOS IPA
+        script: |
+          set -e
+          export PATH="$HOME/.cargo/bin:$PATH"
+          bash scripts/build-ios-ipa.sh
+          ls -lh src-tauri/target/ios/*.ipa
+    artifacts:
+      - src-tauri/target/ios/*.ipa
