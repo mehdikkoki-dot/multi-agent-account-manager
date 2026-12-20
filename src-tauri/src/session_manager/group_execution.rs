@@ -1324,7 +1324,7 @@ impl SessionManager {
   ) -> Option<String> {
     // No routing on bare model mentions, unsolicited updates, API messages,
     // or references to earlier chat turns.
-    {
+    let group_name = {
       let locked = self.inner.lock().await;
       let group = locked.store.group_chats.iter().find(|group| group.id == group_id)?;
       let task = group.messages.iter().find(|m| m.id == msg_id)?.task.as_ref()?;
@@ -1334,8 +1334,9 @@ impl SessionManager {
       {
         return None;
       }
-    }
-    let (Some(config), Some(payload)) = (crate::sawti_telegram::Config::for_group(group_id),
+      group.name.clone()
+    };
+    let (Some(config), Some(payload)) = (crate::sawti_telegram::Config::for_group(group_id, &group_name),
       crate::sawti_telegram::opted_in_text(raw)) else {
       self.update_group_message_state(app, group_id, msg_id, GroupReplyStatus::Error, None,
         Some(Some("Telegram prerequisites no longer available; nothing was sent.".to_string())), true).await;
@@ -3653,7 +3654,7 @@ impl SessionManager {
       let mut workers = Self::commander_workers(&locked, group_index, &commander_key);
       if company {
         workers.retain(|worker| worker.key.provider_id.as_str() != "instinct");
-        if crate::sawti_telegram::Config::for_group(&group_id).is_some()
+        if crate::sawti_telegram::Config::for_group(&group_id, &group.name).is_some()
           && crate::sawti_telegram::opted_in_text(&raw_user_content).is_some() {
           let provider_id = ProviderId::parse("instinct").expect("built-in Instinct id");
           workers.insert(0, crate::group_orchestrator::CommanderWorker {

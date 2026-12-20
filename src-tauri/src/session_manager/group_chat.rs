@@ -1858,9 +1858,9 @@ impl SessionManager {
         if company && trimmed.starts_with("/instinct") {
           if sender_name_override.is_some() || !atts.is_empty()
             || crate::sawti_telegram::opted_in_text(&trimmed).is_none()
-            || crate::sawti_telegram::Config::for_group(&group_id).is_none()
+            || crate::sawti_telegram::Config::for_group(&group_id, &locked.store.group_chats[g_idx].name).is_none()
           {
-            return Err("Instinct needs the approved desktop bridge and a local, text-only /instinct message.".to_string());
+            return Err("Instinct needs the bridge bot token (Me > API/CLI agents > Instinct Telegram Bridge) and a local, text-only /instinct message.".to_string());
           }
         }
         let eligible_members = Self::collect_group_eligible_members_locked(&locked, g_idx);
