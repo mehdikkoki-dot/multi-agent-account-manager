@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 120
     environment:
-      xcode: latest
+      xcode: 16.4
       vars:
         CARGO_TERM_COLOR: always
     scripts:
