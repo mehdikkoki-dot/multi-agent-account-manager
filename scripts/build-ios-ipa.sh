@@ -226,10 +226,18 @@ if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; 
   echo "构建产物缺少 AppIcon（未生成 Assets.car 且无兜底 PNG）" >&2
   exit 1
 fi
-if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
+# Do NOT use `plutil -p | grep -q` here: grep -q exits on first match,
+# plutil then dies with SIGPIPE, and `set -o pipefail` turns the whole
+# pipeline into a failure even though CFBundleIcons is present -- which
+# is exactly how the previous build failed after a successful injection.
+# Ask PlistBuddy for the key directly instead (no pipe, no SIGPIPE).
+if ! "$PLIST_BUDDY" -c "Print :CFBundleIcons" "$APP_PATH/Info.plist" >/dev/null 2>&1; then
   echo "构建产物 Info.plist 缺少 CFBundleIcons" >&2
+  plutil -p "$APP_PATH/Info.plist" >&2 || true
   exit 1
 fi
+echo "CFBundleIcons present in $APP_PATH/Info.plist:"
+"$PLIST_BUDDY" -c "Print :CFBundleIcons" "$APP_PATH/Info.plist"
 
 mkdir -p "$PAYLOAD_DIR"
 cp -R "$APP_PATH" "$PAYLOAD_DIR/"
