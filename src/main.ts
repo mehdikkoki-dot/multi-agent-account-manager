@@ -2353,7 +2353,7 @@ function loadSavedThemeMode(): ThemeMode {
   } catch {
     // ignore storage errors
   }
-  return "system";
+  return "dark";
 }
 
 function effectiveTheme(): "light" | "dark" {
@@ -15527,6 +15527,9 @@ function renderGroupMessagesHtml(
             const unconfirmed = Boolean(msg.task?.submissionUnconfirmed);
             const isDot = senderKey?.providerId === "dot";
             const waitingDispatch = msg.task?.awaitDispatch && isRunning(msg);
+            const instinctTelegram = senderKey?.providerId === "instinct" && senderKey.uuid === "sawti-telegram-instinct";
+            const internalCompanyWorker = activeGroup.name.trim().toLowerCase() === "sawti company"
+              && msg.task?.kind === "commander_worker";
             const isCommanderSummary = msg.task?.kind === "commander_summary";
             const canContinueCommander = msg.status === "done" && msg.task?.hasDispatch &&
               !activeGroup.messages.some((other) =>
@@ -15539,7 +15542,7 @@ function renderGroupMessagesHtml(
                 other.task?.userMsgId === msg.task?.userMsgId &&
                 other.hopDepth === msg.hopDepth && isRunning(other)
               );
-            const jumpAttrs = senderKey
+            const jumpAttrs = senderKey && !instinctTelegram
               ? meta?.isExternal
                 ? `data-open-ext-agent-id="${escapeHtml(senderKey.uuid)}"`
                 : `data-jump-provider="${escapeHtml(senderKey.providerId)}" data-jump-uuid="${escapeHtml(senderKey.uuid)}"`
@@ -15548,7 +15551,7 @@ function renderGroupMessagesHtml(
               msg.status === "queued"
                 ? `<span class="group-status-pill queued">${tHtml("候场中")}</span>`
                 : msg.status === "sending"
-                  ? `<span class="group-status-pill sending">${tHtml("思考中…")}</span>`
+                  ? `<span class="group-status-pill sending">${instinctTelegram ? "Waiting for Telegram…" : tHtml("思考中…")}</span>`
                   : msg.status === "streaming"
                     ? `<span class="group-status-pill streaming">${waitingDispatch ? tHtml("等待派单") : tHtml("输入中…")}</span>`
                     : msg.status === "waiting_approval"
@@ -15685,7 +15688,7 @@ function renderGroupMessagesHtml(
                     ${statusPill}
                   </div>
                   <div class="group-bubble assistant ${msg.status === "needs_auth" || msg.status === "waiting_approval" ? "needs-auth" : msg.status === "error" ? "has-error" : ""}">
-                    ${bodyContent}
+                    ${internalCompanyWorker ? `<details class="sawti-worker-output"><summary>Internal work · ${escapeHtml(senderDisplayName)}</summary>${bodyContent}</details>` : bodyContent}
                     ${noteActionsHtml}
                     ${groupApprovalCard}
                     ${authCard}
@@ -16045,6 +16048,12 @@ function renderGroupRightStage(state: ManagerSnapshot): string {
   return `
     <main class="group-chat-stage">
       ${isMobile ? mobileHeaderHtml : desktopHeaderHtml}
+      ${activeGroup.name.trim().toLowerCase() === "sawti company" ? `
+        <div class="sawti-company-tools">
+          <span>Sawti Company · Commander</span>
+          ${isMobile ? "" : '<button class="mini-btn" type="button" data-open-sawti-deepseek="app">DeepSeek in app</button>'}
+          <button class="mini-btn" type="button" data-open-sawti-deepseek="browser">DeepSeek in browser</button>
+        </div>` : ""}
       ${
         groupSearchOpen
           ? `<div class="chat-search-bar">
@@ -17121,6 +17130,15 @@ function bindGroupMessageRegionEvents(
 }
 
 function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
+  document.querySelectorAll<HTMLButtonElement>("[data-open-sawti-deepseek]").forEach((button) => {
+    button.addEventListener("click", () => {
+      void invoke("open_sawti_deepseek", {
+        external: button.dataset.openSawtiDeepseek === "browser",
+      }).catch((error: unknown) => {
+        window.alert(String(error) + " Use the browser option if in-app sign-in is unavailable.");
+      });
+    });
+  });
   const openAccountModal = async () => {
     if (modal.kind !== "none") return;
     const acct = snapshot?.cloudAccount;

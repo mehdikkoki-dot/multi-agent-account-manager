@@ -2706,22 +2706,22 @@ body,
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --rail-bg: #111622;
-  --rail-hover: #1b2234;
-  --rail-active: #1d2d4e;
-  --list-bg: #151b28;
-  --stage-bg: #0f141f;
-  --card-hover: #1b2334;
-  --card-active: #1a2a47;
-  --card-active-border: #2e538d;
-  --border: #252f44;
-  --border-strong: #33415c;
+  --rail-bg: #0c1210;
+  --rail-hover: #13211c;
+  --rail-active: #14352a;
+  --list-bg: #101613;
+  --stage-bg: #090d0b;
+  --card-hover: #15231d;
+  --card-active: #102a20;
+  --card-active-border: #22664c;
+  --border: #25372f;
+  --border-strong: #355445;
   --text-main: #f1f5f9;
-  --text-sub: #94a3b8;
-  --text-muted: #64748b;
-  --primary: #3b82f6;
-  --primary-hover: #2563eb;
-  --primary-soft: rgba(59, 130, 246, 0.22);
+  --text-sub: #9fb6a9;
+  --text-muted: #829a8d;
+  --primary: #10b981;
+  --primary-hover: #34d399;
+  --primary-soft: rgba(16, 185, 129, 0.18);
   --online: #10b981;
   --danger: #f87171;
   --danger-hover: #ef4444;
@@ -15868,4 +15868,32 @@ input[type="radio"] {
 }
 *::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* Company controls and internal reports use the shared app palette. */
+.sawti-company-tools {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--rail-bg);
+}
+.sawti-company-tools > span {
+  color: var(--text-main);
+  font-weight: 650;
+  margin-inline-end: auto;
+}
+.sawti-worker-output > summary {
+  cursor: pointer;
+  color: var(--text-sub);
+  line-height: 1.6;
+}
+.sawti-worker-output > summary:focus-visible, .sawti-company-tools > button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+:root[data-theme="dark"] .btn.primary {
+  color: #052218;
 }
