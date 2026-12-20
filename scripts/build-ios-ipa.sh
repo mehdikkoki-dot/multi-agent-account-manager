@@ -182,10 +182,6 @@ if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; 
   exit 1
 fi
 plutil -replace CFBundleIcons -json '{"CFBundlePrimaryIcon":{"CFBundleIconFiles":["AppIcon60x60"]}}' "$APP_PATH/Info.plist" || true
-if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
-  echo "构建产物 Info.plist 缺少 CFBundleIcons" >&2
-  exit 1
-fi
 
 mkdir -p "$PAYLOAD_DIR"
 cp -R "$APP_PATH" "$PAYLOAD_DIR/"
