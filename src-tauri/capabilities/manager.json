@@ -124,6 +124,7 @@
     "allow-get-special-thanks",
     "allow-window-control",
     "allow-open-external-url",
+    "allow-open-sawti-deepseek",
     "allow-export-sync-bundle",
     "allow-import-sync-bundle",
     "allow-start-lan-sync-share",
