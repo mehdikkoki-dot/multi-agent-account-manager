@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+VERSION="${GITHUB_RUN_NUMBER:-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
 unset HOMEBREW_ASK
-export IPHONEOS_DEPLOYMENT_TARGET="16.0"
+export IPHONEOS_DEPLOYMENT_TARGET="17.0"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
@@ -65,44 +66,17 @@ for sdk_dep in ("CoreFoundation.framework", "SystemConfiguration.framework", "li
         if anchor in text:
             text = text.replace(anchor, f"{anchor}      {dep_line}\n", 1)
 
-text = text.replace("      PRODUCT_NAME: 叠号\n", "      PRODUCT_NAME: AccountManager\n")
-# Ensure the account-session Swift package is linked: its @_cdecl
-# init_plugin_account_session is only referenced from Rust, and newer
-# Xcode/tauri-cli combos can generate project.yml without the plugin
-# package, failing at link time with an undefined symbol.
-# The tauri-cli project.yml template has NO top-level "packages:" section,
-# so the package definition must be created, not just the dependency --
-# a bare "- package:" reference fails xcodegen spec validation.
-pkg_def = "  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n"
-if not re.search(r"(?m)^  tauri-plugin-account-session:", text):
-    if re.search(r"(?m)^packages:\s*$", text):
-        text = re.sub(r"(?m)^(packages:\s*\n)", r"\1" + pkg_def, text, count=1)
-    elif re.search(r"(?m)^targets:", text):
-        text = re.sub(
-            r"(?m)^(targets:)",
-            "packages:\n" + pkg_def + "\n" + r"\1",
-            text,
-            count=1,
-        )
-if "- package: tauri-plugin-account-session" not in text:
-    anchor_dep = "      - sdk: WebKit.framework\n"
-    if anchor_dep in text:
-        text = text.replace(
-            anchor_dep,
-            "      - package: tauri-plugin-account-session\n" + anchor_dep,
-            1,
-        )
-
+text = text.replace("      PRODUCT_NAME: Sawti Company\n", "      PRODUCT_NAME: SawtiCompany\n")
 if "        CFBundleDisplayName:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
-        "        CFBundleDisplayName: 叠号\n        LSRequiresIPhoneOS: true\n",
+        "        CFBundleDisplayName: Sawti Company\n        LSRequiresIPhoneOS: true\n",
         1,
     )
 for key in ("LSSupportsOpeningDocumentsInPlace", "UIFileSharingEnabled"):
     if f"        {key}:" not in text:
         anchor = "        LSRequiresIPhoneOS: true\n"
-        text = text.replace(anchor, f"{anchor}        {key}: true\n", 1)
+        text = text.replace(anchor, f"{anchor}        {key}: false\n", 1)
 if "        NSLocalNetworkUsageDescription:" not in text:
     text = text.replace(
         "        LSRequiresIPhoneOS: true\n",
@@ -169,7 +143,7 @@ BUILD_DIR="$OUT_DIR/Build"
 SYM_DIR="$OUT_DIR/Sym"
 OBJ_DIR="$OUT_DIR/Obj"
 PAYLOAD_DIR="$OUT_DIR/Payload"
-IPA_PATH="$OUT_DIR/account-manager-ios-unsigned.ipa"
+IPA_PATH="$OUT_DIR/Sawti-Company-v${VERSION}-unsigned.ipa"
 
 rm -rf "$BUILD_DIR" "$PAYLOAD_DIR" "$IPA_PATH"
 mkdir -p "$BUILD_DIR" "$SYM_DIR" "$OBJ_DIR"
@@ -188,7 +162,7 @@ SKIP_TAURI_XCODE_SCRIPT=1 xcodebuild \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" \
   DEVELOPMENT_TEAM="" \
-  IPHONEOS_DEPLOYMENT_TARGET=16.0 \
+  IPHONEOS_DEPLOYMENT_TARGET=17.0 \
   build
 
 APP_PATH="$(find "$BUILD_DIR" -maxdepth 1 -name '*.app' -print -quit)"
@@ -203,41 +177,14 @@ cp -f "$ICON_SRC_DIR/AppIcon-60x60@3x.png" "$APP_PATH/AppIcon60x60@3x.png"
 cp -f "$ICON_SRC_DIR/AppIcon-76x76@2x.png" "$APP_PATH/AppIcon76x76@2x~ipad.png"
 cp -f "$ICON_SRC_DIR/AppIcon-83.5x83.5@2x.png" "$APP_PATH/AppIcon83.5x83.5@2x~ipad.png"
 
-# The project.yml CFBundleIcons injection above is anchored on the
-# UILaunchScreen line and silently no-ops when the generated template
-# differs, leaving the built Info.plist without CFBundleIcons. Inject
-# directly into the built plist instead -- guaranteed regardless of
-# template shape. Idempotent: delete first, then add.
-PLIST_BUDDY=/usr/libexec/PlistBuddy
-"$PLIST_BUDDY" -c "Delete :CFBundleIcons" "$APP_PATH/Info.plist" 2>/dev/null || true
-"$PLIST_BUDDY" -c "Delete :CFBundleIcons~ipad" "$APP_PATH/Info.plist" 2>/dev/null || true
-"$PLIST_BUDDY" -c "Add :CFBundleIcons dict" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad dict" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:1 string AppIcon76x76" "$APP_PATH/Info.plist"
-"$PLIST_BUDDY" -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:2 string AppIcon83.5x83.5" "$APP_PATH/Info.plist"
-
 if [ ! -f "$APP_PATH/Assets.car" ] && [ ! -f "$APP_PATH/AppIcon60x60@2x.png" ]; then
   echo "构建产物缺少 AppIcon（未生成 Assets.car 且无兜底 PNG）" >&2
   exit 1
 fi
-# Do NOT use `plutil -p | grep -q` here: grep -q exits on first match,
-# plutil then dies with SIGPIPE, and `set -o pipefail` turns the whole
-# pipeline into a failure even though CFBundleIcons is present -- which
-# is exactly how the previous build failed after a successful injection.
-# Ask PlistBuddy for the key directly instead (no pipe, no SIGPIPE).
-if ! "$PLIST_BUDDY" -c "Print :CFBundleIcons" "$APP_PATH/Info.plist" >/dev/null 2>&1; then
+if ! plutil -p "$APP_PATH/Info.plist" | grep -q "CFBundleIcons"; then
   echo "构建产物 Info.plist 缺少 CFBundleIcons" >&2
-  plutil -p "$APP_PATH/Info.plist" >&2 || true
   exit 1
 fi
-echo "CFBundleIcons present in $APP_PATH/Info.plist:"
-"$PLIST_BUDDY" -c "Print :CFBundleIcons" "$APP_PATH/Info.plist"
 
 mkdir -p "$PAYLOAD_DIR"
 cp -R "$APP_PATH" "$PAYLOAD_DIR/"
@@ -246,7 +193,7 @@ rm -rf "$PAYLOAD_DIR/$APP_BASENAME/_CodeSignature"
 
 (
   cd "$OUT_DIR"
-  zip -qry "account-manager-ios-unsigned.ipa" "Payload"
+  zip -qry "Sawti-Company-v${VERSION}-unsigned.ipa" "Payload"
 )
 rm -rf "$PAYLOAD_DIR"
 
