@@ -35,6 +35,7 @@ impl SessionManager {
             && !member_key.provider_id.is_xiaodou()
             && !member_key.provider_id.is_muse()
             && !member_key.provider_id.is_gemini()
+            && !member_key.provider_id.is_instinct()
           {
             Err(if cfg!(not(desktop)) {
               SetupAbort::MobileError(
@@ -235,6 +236,7 @@ impl SessionManager {
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
           || member_key.provider_id.is_gemini()
+          || member_key.provider_id.is_instinct()
           || member_key.provider_id.is_muse()
         {
           self
@@ -265,6 +267,8 @@ impl SessionManager {
           && crate::protocol_xiaodou::extract_xiaodou_session(&cookie_header).is_none())
         || (member_key.provider_id.is_gemini()
           && !crate::protocol_gemini::has_gemini_auth_cookie(&cookie_header))
+        || (member_key.provider_id.is_instinct()
+          && !crate::protocol_instinct::has_instinct_auth_cookie(&cookie_header))
     };
     if missing_member_auth {
       if cfg!(not(desktop))
@@ -272,6 +276,7 @@ impl SessionManager {
         || member_key.provider_id.is_xiaodou()
         || member_key.provider_id.is_dot()
         || member_key.provider_id.is_gemini()
+        || member_key.provider_id.is_instinct()
         || member_key.provider_id.is_muse()
       {
         let msg = if member_key.provider_id.is_cue() {
@@ -280,6 +285,8 @@ impl SessionManager {
           "请先在 Dot 账号页完成系统浏览器 OpenAI 授权"
         } else if member_key.provider_id.is_gemini() {
           "缺少 Gemini 登录 Cookie（需包含 __Secure-1PSID），请在账号页导入 Cookie"
+        } else if member_key.provider_id.is_instinct() {
+          "未读取到 Instinct 登录 Cookie，请先在账号页登录 Instinct"
         } else if member_key.provider_id.is_xiaodou() {
           "未读取到小豆登录 Cookie，请重新登录或导入 Cookie"
         } else if member_key.provider_id.is_muse() {
@@ -414,6 +421,18 @@ impl SessionManager {
         .await
       } else if member_key.provider_id.is_gemini() {
         Box::pin(crate::protocol_gemini::send_and_stream_reply(
+          &dot_profile_dir,
+          &base_key.uuid,
+          proxy_url.as_ref(),
+          &cookie_header,
+          &prompt,
+          &user_uploads,
+          bound_thread_url.as_deref(),
+          Some(prog_tx.clone()),
+        ))
+        .await
+      } else if member_key.provider_id.is_instinct() {
+        Box::pin(crate::protocol_instinct::send_and_stream_reply(
           &dot_profile_dir,
           &base_key.uuid,
           proxy_url.as_ref(),
@@ -751,6 +770,7 @@ impl SessionManager {
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
           || member_key.provider_id.is_gemini()
+          || member_key.provider_id.is_instinct()
           || (member_key.provider_id.is_muse() && !reason.contains("CVM"))
         {
           self
@@ -1071,6 +1091,7 @@ impl SessionManager {
           || member_key.provider_id.is_xiaodou()
           || member_key.provider_id.is_dot()
           || member_key.provider_id.is_gemini()
+          || member_key.provider_id.is_instinct()
         {
           proto_done = Box::pin(self.try_protocol_member_turn(
             app,
@@ -1088,12 +1109,15 @@ impl SessionManager {
           if proto_done.is_none()
             && (member_key.provider_id.is_cue()
               || member_key.provider_id.is_xiaodou()
-              || member_key.provider_id.is_gemini())
+              || member_key.provider_id.is_gemini()
+              || member_key.provider_id.is_instinct())
           {
             let msg = if member_key.provider_id.is_cue() {
               "Cue 原生协议调用未能启动，请检查账号凭据后重试"
             } else if member_key.provider_id.is_gemini() {
               "Gemini 原生协议调用未能启动，请检查 Cookie 后重试"
+            } else if member_key.provider_id.is_instinct() {
+              "Instinct 原生协议调用未能启动，请检查 Cookie 后重试"
             } else {
               "小豆原生协议调用未能启动，请检查账号 Cookie 后重试"
             };
@@ -3549,7 +3573,7 @@ impl SessionManager {
     };
     let Ok(_run_guard) = run_lock.try_lock() else { return };
     let stop_ver = self.group_stop_version(&group_id);
-    let (max_rounds, commander_alias, workers, saved_instruction) = {
+    let (max_rounds, commander_alias, workers, shared_skills, saved_instruction) = {
       let mut locked = self.inner.lock().await;
       let Some(group_index) = locked.store.group_chats.iter().position(|group| group.id == group_id)
       else {
@@ -3559,6 +3583,9 @@ impl SessionManager {
       let commander_alias = Self::resolve_member_alias_locked(&locked, &commander_key)
         .unwrap_or_else(|| "指挥官".to_string());
       let workers = Self::commander_workers(&locked, group_index, &commander_key);
+      // Manager researches these skills (then internet if needed) and
+      // attaches the relevant method to each worker assignment.
+      let shared_skills = locked.store.group_chats[group_index].shared_skills.clone();
       let Some(task) = locked.store.group_chats[group_index].messages.iter_mut()
         .find(|message| message.id == initial_cmd_msg_id)
         .and_then(|message| message.task.as_mut())
@@ -3569,7 +3596,7 @@ impl SessionManager {
       if task.kind == GroupTaskKind::CommanderPlan && task.instruction.is_none() {
         task.await_dispatch = commander_key.provider_id.is_dot() && !workers.is_empty();
       }
-      (max_rounds, commander_alias, workers, task.instruction.clone())
+      (max_rounds, commander_alias, workers, shared_skills, task.instruction.clone())
     };
 
     let init_stage = saved_instruction.unwrap_or_else(|| crate::group_orchestrator::build_commander_system_instruction(
@@ -3577,6 +3604,7 @@ impl SessionManager {
       max_rounds,
       &raw_user_content,
       &workers,
+      &shared_skills,
       commander_key.provider_id.is_hark(),
     ));
     let (actual_cmd_key, first_reply, start_round) = if let Some((reply, completed_round)) = recovered_reply {
@@ -3705,29 +3733,49 @@ impl SessionManager {
 
       if let Some((snapshot, jobs)) = worker_jobs {
         self.emit_snapshot(&app, &snapshot);
-        let worker_futs = jobs.into_iter().enumerate().map(|(idx, (member, msg_id, instruction))| {
-          let manager = &self;
-          let app = &app;
-          let group_id = &group_id;
-          let user_msg_id = &user_msg_id;
-          let prompt = &raw_user_content;
-        async move {
-          if idx > 0 {
-            tokio::time::sleep(std::time::Duration::from_millis((idx as u64) * 150)).await;
+        // Company model: workers run one at a time, each waits its turn.
+        // A worker still running is never a failure for the others or for
+        // the manager synthesis below.
+        for (member, msg_id, instruction) in jobs {
+          if self.group_stop_version(&group_id) != stop_ver {
+            break;
           }
-          manager
+          self
             .run_group_member_turn_with_failover(
-              app, group_id, &member, &msg_id, user_msg_id, prompt,
+              &app, &group_id, &member, &msg_id, &user_msg_id, &raw_user_content,
               Some(&instruction),
               None,
               None,
               round,
               None,
             )
-            .await
+            .await;
         }
-        });
-        futures_util::future::join_all(worker_futs).await;
+      }
+      // Wait (with status visible as Queued/Sending/Streaming) until every
+      // worker of this round settles before the manager synthesizes.
+      // Never declare failure just because a member has not replied yet;
+      // only the user's stop ends the wait early.
+      loop {
+        if self.group_stop_version(&group_id) != stop_ver {
+          break;
+        }
+        let pending = {
+          let locked = self.inner.lock().await;
+          locked.store.group_chats.iter().find(|g| g.id == group_id).is_some_and(|g| {
+            g.messages.iter().any(|message| {
+              message.hop_depth == round
+                && message.task.as_ref().is_some_and(|task| {
+                  task.kind == GroupTaskKind::CommanderWorker && task.user_msg_id == user_msg_id
+                })
+                && matches!(message.status, GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming)
+            })
+          })
+        };
+        if !pending {
+          break;
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
       }
 
       let (synth_msg_id, synth_inst) = {
