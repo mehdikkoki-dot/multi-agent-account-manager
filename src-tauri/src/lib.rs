@@ -3374,8 +3374,8 @@ async fn open_sawti_deepseek(app: AppHandle, external: bool) -> Result<(), Strin
 }
 
 #[tauri::command]
-fn set_instinct_telegram_bridge(group_id: String, token: String, bot_user_id: i64) -> Result<(), String> {
-  crate::sawti_telegram::set_runtime_config(&group_id, &token, bot_user_id)
+fn set_instinct_telegram_bridge(token: String) -> Result<(), String> {
+  crate::sawti_telegram::set_runtime_config(&token)
     .map_err(|e| e.to_string())
 }
 

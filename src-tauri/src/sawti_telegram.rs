@@ -14,14 +14,15 @@ pub fn company_group(name: &str) -> bool {
 
 pub struct Config {
   token: String,
-  bot_user_id: i64,
+  /// Pinned Instinct bot ID when known (legacy env config). `None` in the
+  /// in-app token-only setup: the ID is resolved from Telegram's own
+  /// sendMessage response to the hardcoded @instinct_telegram_bot username.
+  bot_user_id: Option<i64>,
 }
 
 #[derive(Clone)]
 struct RuntimeConfig {
-  group_id: String,
   token: String,
-  bot_user_id: i64,
 }
 
 fn runtime_config() -> &'static RwLock<Option<RuntimeConfig>> {
@@ -35,48 +36,49 @@ fn valid_token(token: &str) -> bool {
     && secret.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// In-app bridge settings (entered by the user in the app, never logged).
+/// In-app bridge settings: the bridge bot token is the only value the user
+/// enters (never logged). The group is resolved by name and Instinct's bot
+/// ID from Telegram's response, so neither is ever typed by hand.
 /// Empty token clears the runtime config.
-pub fn set_runtime_config(group_id: &str, token: &str, bot_user_id: i64) -> Result<(), &'static str> {
+pub fn set_runtime_config(token: &str) -> Result<(), &'static str> {
   let mut guard = runtime_config().write().map_err(|_| "bridge config unavailable")?;
   if token.trim().is_empty() {
     *guard = None;
     return Ok(());
   }
-  if group_id.trim().is_empty() || !valid_token(token.trim()) || bot_user_id <= 0 {
+  if !valid_token(token.trim()) {
     return Err("invalid Telegram bridge configuration");
   }
-  let bridge_id: i64 = token.trim().split(':').next().and_then(|v| v.parse().ok())
-    .ok_or("invalid Telegram bridge configuration")?;
-  if bridge_id == bot_user_id {
-    return Err("bridge bot must differ from Instinct bot");
-  }
-  *guard = Some(RuntimeConfig {
-    group_id: group_id.trim().to_string(),
-    token: token.trim().to_string(),
-    bot_user_id,
-  });
+  *guard = Some(RuntimeConfig { token: token.trim().to_string() });
   Ok(())
 }
 
 impl Config {
-  pub fn for_group(group_id: &str) -> Option<Self> {
+  /// Auto-filled group: the bridge only ever serves the Sawti Company
+  /// group, matched by name, so no internal group UUID is configured.
+  pub fn for_group(group_id: &str, group_name: &str) -> Option<Self> {
+    if !company_group(group_name) {
+      return None;
+    }
     if let Ok(guard) = runtime_config().read() {
-      if let Some(cfg) = guard.as_ref().filter(|c| c.group_id == group_id) {
-        return Some(Self { token: cfg.token.clone(), bot_user_id: cfg.bot_user_id });
+      if let Some(cfg) = guard.as_ref() {
+        return Some(Self { token: cfg.token.clone(), bot_user_id: None });
       }
     }
-    if std::env::var("SAWTI_TELEGRAM_GROUP_ID").ok()?.trim() != group_id {
-      return None;
+    if let Ok(pinned) = std::env::var("SAWTI_TELEGRAM_GROUP_ID") {
+      if pinned.trim() != group_id {
+        return None;
+      }
     }
     let token = read_token()?;
     if !valid_token(&token) {
       return None;
     }
-    let id = token.split(':').next()?;
-    let bot_user_id: i64 = std::env::var("SAWTI_INSTINCT_TELEGRAM_USER_ID").ok()?.parse().ok()?;
-    (bot_user_id > 0 && id.parse::<i64>().ok()? != bot_user_id)
-      .then_some(Self { token, bot_user_id })
+    let bridge_id: i64 = token.split(':').next()?.parse().ok()?;
+    let bot_user_id = std::env::var("SAWTI_INSTINCT_TELEGRAM_USER_ID").ok()
+      .and_then(|v| v.trim().parse::<i64>().ok())
+      .filter(|id| *id > 0 && *id != bridge_id);
+    Some(Self { token, bot_user_id })
   }
 }
 
@@ -166,14 +168,16 @@ pub async fn request_reply(
     .redirect(reqwest::redirect::Policy::none())
     .timeout(Duration::from_secs(30))
     .build().map_err(|_| "Telegram transport is unavailable")?;
-  let destination = post(&client, &cfg, "getChat", json!({
-    "chat_id": cfg.bot_user_id
-  })).await?;
-  if destination["id"].as_i64() != Some(cfg.bot_user_id)
-    || destination["type"].as_str() != Some("private")
-    || !destination["username"].as_str().is_some_and(|name| name.eq_ignore_ascii_case(USERNAME))
-  {
-    return Err("Telegram could not verify the private Instinct recipient before sending");
+  if let Some(pinned_id) = cfg.bot_user_id {
+    let destination = post(&client, &cfg, "getChat", json!({
+      "chat_id": pinned_id
+    })).await?;
+    if destination["id"].as_i64() != Some(pinned_id)
+      || destination["type"].as_str() != Some("private")
+      || !destination["username"].as_str().is_some_and(|name| name.eq_ignore_ascii_case(USERNAME))
+    {
+      return Err("Telegram could not verify the private Instinct recipient before sending");
+    }
   }
   if is_stopped() { return Ok(None); }
   let sent = post(&client, &cfg, "sendMessage", json!({
@@ -183,8 +187,19 @@ pub async fn request_reply(
   })).await?;
   let message_id = sent["message_id"].as_i64().filter(|id| *id > 0)
     .ok_or("Telegram sent the request but did not return a valid message identifier")?;
-  if sent["chat"]["id"].as_i64() != Some(cfg.bot_user_id) {
-    return Err("Telegram recipient does not match the configured Instinct identifier");
+  // Auto-filled bot ID: Telegram resolved the hardcoded @username itself;
+  // take the numeric ID from its response and pin the reply to it.
+  let bot_id = sent["chat"]["id"].as_i64().filter(|id| *id > 0)
+    .ok_or("Telegram sent the request but did not identify the Instinct recipient")?;
+  let bridge_id: i64 = cfg.token.split(':').next().and_then(|v| v.parse().ok())
+    .ok_or("invalid Telegram bridge configuration")?;
+  if bot_id == bridge_id
+    || cfg.bot_user_id.is_some_and(|pinned| pinned != bot_id)
+    || sent["chat"]["type"].as_str().is_some_and(|kind| kind != "private")
+    || sent["chat"]["username"].as_str()
+      .is_some_and(|name| !name.eq_ignore_ascii_case(USERNAME))
+  {
+    return Err("Telegram recipient does not match the Instinct bot");
   }
 
   let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
@@ -203,7 +218,7 @@ pub async fn request_reply(
         offset = offset.max(next);
       }
       if is_stopped() { return Ok(None); }
-      if let Some(reply) = reply_for(update, cfg.bot_user_id, message_id) {
+      if let Some(reply) = reply_for(update, bot_id, message_id) {
         return Ok(Some(reply.to_owned()));
       }
     }
@@ -233,14 +248,15 @@ mod tests {
   }
 
   #[test]
-  fn runtime_config_validates_and_scopes_to_group() {
-    assert!(set_runtime_config("g1", "123456:abcdefghijklmnop", 42).is_ok());
-    assert!(Config::for_group("g1").is_some());
-    assert!(Config::for_group("other").is_none());
-    assert!(set_runtime_config("g1", "bad", 42).is_err());
-    assert!(set_runtime_config("g1", "42:abcdefghijklmnop", 42).is_err());
-    assert!(set_runtime_config("", "", 0).is_ok());
-    assert!(Config::for_group("g1").is_none());
+  fn runtime_config_token_only_scopes_to_company_group() {
+    assert!(set_runtime_config("123456:abcdefghijklmnop").is_ok());
+    // Group auto-filled by name; the internal UUID is never configured.
+    assert!(Config::for_group("any-uuid", "Sawti Company").is_some());
+    assert!(Config::for_group("any-uuid", " sawti company ").is_some());
+    assert!(Config::for_group("any-uuid", "Other group").is_none());
+    assert!(set_runtime_config("bad").is_err());
+    assert!(set_runtime_config("").is_ok());
+    assert!(Config::for_group("any-uuid", "Sawti Company").is_none());
   }
 
   #[test]
