@@ -2023,58 +2023,28 @@ const EXTERNAL_AGENT_PRESETS: Array<{
   },
 ];
 
-// Instinct has no native web chat in this app: this is Telegram bridge
-// configuration only. Saving a bot username neither connects nor verifies
-// a relay; replies need a working Telegram bridge/relay first.
-const INSTINCT_TELEGRAM_BOT_STORAGE_KEY = "maam_instinct_telegram_bot_username";
-const INSTINCT_TELEGRAM_BOT_DEFAULT = "@instinct_telegram_bot";
+// Instinct has no native web chat in this app: it answers on Telegram
+// (@instinct_telegram_bot) through a dedicated bridge bot. The token is
+// the only value entered here: the Sawti Company group is matched by name
+// and Instinct's bot ID is resolved by the backend from Telegram itself.
+const INSTINCT_BRIDGE_TOKEN_KEY = "maam_instinct_bridge_token";
+// Legacy fields from the three-input setup; cleared so they cannot confuse.
+const INSTINCT_BRIDGE_LEGACY_KEYS = [
+  "maam_instinct_bridge_group_id",
+  "maam_instinct_bridge_bot_user_id",
+  "maam_instinct_telegram_bot_username",
+];
 
-function normalizeInstinctTelegramBotUsername(value: string): string {
-  const cleaned = value
-    .trim()
-    .replace(/^https?:\/\/(?:t\.me|telegram\.me)\//i, "")
-    .replace(/^(?:t\.me|telegram\.me)\//i, "")
-    .replace(/^@+/, "")
-    .split(/[/?#\s]/)[0]
-    .replace(/[^A-Za-z0-9_]/g, "");
-  return cleaned ? `@${cleaned}` : INSTINCT_TELEGRAM_BOT_DEFAULT;
-}
-
-function loadInstinctTelegramBotUsername(): string {
-  try {
-    const raw = localStorage.getItem(INSTINCT_TELEGRAM_BOT_STORAGE_KEY);
-    if (raw && raw.trim()) return normalizeInstinctTelegramBotUsername(raw);
-  } catch {
-    // ignore storage errors
-  }
-  return INSTINCT_TELEGRAM_BOT_DEFAULT;
-}
-
-function saveInstinctTelegramBotUsername(value: string): string {
-  const normalized = normalizeInstinctTelegramBotUsername(value);
-  try {
-    localStorage.setItem(INSTINCT_TELEGRAM_BOT_STORAGE_KEY, normalized);
-  } catch {
-    // ignore storage errors
-  }
-  return normalized;
-}
-
-const INSTINCT_BRIDGE_KEYS = {
-  groupId: "maam_instinct_bridge_group_id",
-  botUserId: "maam_instinct_bridge_bot_user_id",
-  token: "maam_instinct_bridge_token",
-} as const;
-
-function loadInstinctBridgeField(key: string): string {
-  try { return localStorage.getItem(key) || ""; } catch { return ""; }
+function loadInstinctBridgeToken(): string {
+  try { return localStorage.getItem(INSTINCT_BRIDGE_TOKEN_KEY) || ""; } catch { return ""; }
 }
 
 function pushInstinctBridgeConfig(): void {
-  const groupId = loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.groupId).trim();
-  const token = loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.token).trim();
-  const botUserId = Number(loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.botUserId)) || 0;
-  void invoke("set_instinct_telegram_bridge", { groupId, token, botUserId }).catch(() => {});
+  try {
+    for (const key of INSTINCT_BRIDGE_LEGACY_KEYS) localStorage.removeItem(key);
+  } catch { /* ignore storage errors */ }
+  const token = loadInstinctBridgeToken().trim();
+  void invoke("set_instinct_telegram_bridge", { token }).catch(() => {});
 }
 
 const ICON_REFRESH = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67"/></svg>`;
@@ -10898,11 +10868,8 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="ext-form-head">
               <span class="skill-editor-title">Instinct Telegram Bridge</span>
             </div>
-            <div class="modal-hint">Instinct answers on Telegram (@instinct_telegram_bot), not web chat. Set your dedicated bridge bot below; /instinct messages go through it and replies return in the group. Enable Bot-to-Bot Communication Mode on both bots.</div>
-            <input id="instinct-telegram-bot-input" class="modal-input" maxlength="64" placeholder="@instinct_telegram_bot" value="${escapeHtml(loadInstinctTelegramBotUsername())}" autocomplete="off" spellcheck="false" aria-label="Instinct Telegram bot username" ${saving ? "disabled" : ""} />
-            <input id="instinct-bridge-group-input" class="modal-input" placeholder="Sawti Company group ID" value="${escapeHtml(loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.groupId))}" autocomplete="off" spellcheck="false" aria-label="Instinct bridge group ID" ${saving ? "disabled" : ""} />
-            <input id="instinct-bridge-bot-id-input" class="modal-input" inputmode="numeric" placeholder="Instinct bot numeric ID" value="${escapeHtml(loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.botUserId))}" autocomplete="off" spellcheck="false" aria-label="Instinct bot numeric ID" ${saving ? "disabled" : ""} />
-            <input id="instinct-bridge-token-input" class="modal-input" type="password" placeholder="Your bridge bot token (stored only on this device)" value="${escapeHtml(loadInstinctBridgeField(INSTINCT_BRIDGE_KEYS.token))}" autocomplete="off" spellcheck="false" aria-label="Bridge bot token" ${saving ? "disabled" : ""} />
+            <div class="modal-hint">Instinct answers on Telegram (@instinct_telegram_bot), not web chat. Paste your bridge bot token only — the Sawti Company group and Instinct bot are found automatically. /instinct messages go through the bridge and replies return in the group. Enable Bot-to-Bot Communication Mode on both bots.</div>
+            <input id="instinct-bridge-token-input" class="modal-input" type="password" placeholder="Your bridge bot token (stored only on this device)" value="${escapeHtml(loadInstinctBridgeToken())}" autocomplete="off" spellcheck="false" aria-label="Bridge bot token" ${saving ? "disabled" : ""} />
           </div>
           ${eModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(eModal.error))}</div>` : ""}
           <div class="modal-footer">
@@ -16296,7 +16263,7 @@ function render(): void {
     "ext-agent-cmd-input",
     "ext-agent-args-input",
     "ext-agent-workdir-input",
-    "instinct-telegram-bot-input",
+    "instinct-bridge-token-input",
     "group-chat-input",
     "group-search-input",
     "cue-direct-input",
@@ -26113,30 +26080,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
 
   document
-    .querySelector<HTMLInputElement>("#instinct-telegram-bot-input")
+    .querySelector<HTMLInputElement>("#instinct-bridge-token-input")
     ?.addEventListener("input", (ev) => {
       if (modal.kind !== "external-agents" || modal.saving) return;
-      saveInstinctTelegramBotUsername((ev.currentTarget as HTMLInputElement).value);
-    });
-  document
-    .querySelector<HTMLInputElement>("#instinct-telegram-bot-input")
-    ?.addEventListener("change", (ev) => {
-      if (modal.kind !== "external-agents" || modal.saving) return;
-      const input = ev.currentTarget as HTMLInputElement;
-      input.value = saveInstinctTelegramBotUsername(input.value);
-    });
-
-  for (const [id, key] of [
-    ["#instinct-bridge-group-input", INSTINCT_BRIDGE_KEYS.groupId],
-    ["#instinct-bridge-bot-id-input", INSTINCT_BRIDGE_KEYS.botUserId],
-    ["#instinct-bridge-token-input", INSTINCT_BRIDGE_KEYS.token],
-  ] as const) {
-    document.querySelector<HTMLInputElement>(id)?.addEventListener("change", (ev) => {
-      if (modal.kind !== "external-agents" || modal.saving) return;
-      try { localStorage.setItem(key, (ev.currentTarget as HTMLInputElement).value.trim()); } catch {}
+      try {
+        localStorage.setItem(INSTINCT_BRIDGE_TOKEN_KEY, (ev.currentTarget as HTMLInputElement).value.trim());
+      } catch { /* ignore storage errors */ }
       pushInstinctBridgeConfig();
     });
-  }
 
   document.querySelector("#ext-agent-save-btn")?.addEventListener("click", async () => {
     if (modal.kind !== "external-agents" || modal.saving) return;
