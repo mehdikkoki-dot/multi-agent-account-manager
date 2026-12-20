@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
   <key>LSSupportsOpeningDocumentsInPlace</key>
-  <true/>
+  <false/>
   <key>UIFileSharingEnabled</key>
-  <true/>
+  <false/>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>保存图片和媒体文件到您的系统相册</string>
 </dict>
