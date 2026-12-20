@@ -1854,6 +1854,15 @@ impl SessionManager {
           .position(|g| g.id == group_id)
           .ok_or_else(|| "未找到对应的群聊".to_string())?;
 
+        let company = crate::sawti_telegram::company_group(&locked.store.group_chats[g_idx].name);
+        if company && trimmed.starts_with("/instinct") {
+          if sender_name_override.is_some() || !atts.is_empty()
+            || crate::sawti_telegram::opted_in_text(&trimmed).is_none()
+            || crate::sawti_telegram::Config::for_group(&group_id).is_none()
+          {
+            return Err("Instinct needs the approved desktop bridge and a local, text-only /instinct message.".to_string());
+          }
+        }
         let eligible_members = Self::collect_group_eligible_members_locked(&locked, g_idx);
         if eligible_members.is_empty() {
           return Err("没有可接收消息的可用成员（请检查成员登录或配置状态）".to_string());
@@ -1900,15 +1909,28 @@ impl SessionManager {
         } else {
           (effective_target_members, auto_channels)
         };
-        let target_accounts = Self::resolve_group_dispatch_targets_locked(
-          &mut locked,
-          &group_id,
-          &trimmed,
-          &eligible_members,
-          resolved_targets,
-          resolved_auto_channels,
-          ts,
-        )?;
+        let target_accounts = if company {
+          let group = &locked.store.group_chats[g_idx];
+          let commander = group.commander.as_ref()
+            .filter(|key| key.provider_id.is_muse())
+            .filter(|_| group.workflow_mode == GroupWorkflowMode::Commander)
+            .and_then(|key| eligible_members.iter().find(|(available, _)| available == key))
+            .ok_or_else(|| "Sawti Company requires its signed-in Muse Jett account as Commander.".to_string())?;
+          if group.messages.iter().any(|message| matches!(message.status,
+            GroupReplyStatus::Queued | GroupReplyStatus::Sending | GroupReplyStatus::Streaming
+              | GroupReplyStatus::WaitingApproval)) {
+            return Err("A Sawti Company turn is still in progress. Wait or stop that turn before sending another.".to_string());
+          }
+          if active_template.is_some() || linked_task_card_id.is_some() {
+            return Err("Sawti Company uses Commander, not relay templates.".to_string());
+          }
+          vec![(commander.0.clone(), commander.1.clone(), None)]
+        } else {
+          Self::resolve_group_dispatch_targets_locked(
+            &mut locked, &group_id, &trimmed, &eligible_members,
+            resolved_targets, resolved_auto_channels, ts,
+          )?
+        };
 
         let user_media = if atts.is_empty() {
           Vec::new()
@@ -1958,7 +1980,7 @@ impl SessionManager {
         locked.store.group_chats[g_idx].messages.push(user_msg);
 
         let total_targets = target_accounts.len();
-        let starts_commander = workflow_mode == GroupWorkflowMode::Commander && !has_explicit_targets;
+        let starts_commander = workflow_mode == GroupWorkflowMode::Commander && (company || !has_explicit_targets);
         let first_owner_pair = target_accounts
           .first()
           .map(|(k, alias, _)| (k.clone(), alias.clone()));
@@ -2770,6 +2792,10 @@ impl SessionManager {
           .sender
           .clone()
           .ok_or_else(|| "找不到该消息对应的成员".to_string())?;
+        if member_key.provider_id.as_str() == "instinct"
+          && member_key.uuid == crate::sawti_telegram::MEMBER_ID {
+          return Err("Do not retry an old Telegram submission. Start a fresh /instinct turn only after checking its status.".to_string());
+        }
         let hop_depth = target_msg.hop_depth;
         let auto_ch = target_msg
           .auto_routed_channel
