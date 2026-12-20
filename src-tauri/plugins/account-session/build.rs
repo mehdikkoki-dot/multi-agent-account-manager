@@ -1,8 +1,5 @@
-const COMMANDS: &[&str] = &[];
-
 fn main() {
-  tauri_plugin::Builder::new(COMMANDS)
-    .android_path("android")
-    .ios_path("ios")
-    .build();
+    tauri_build::try_build(tauri_build::Attributes::new()
+        .app_manifest(tauri_build::AppManifest::new().commands(&["company"])))
+        .expect("Sawti build");
 }
