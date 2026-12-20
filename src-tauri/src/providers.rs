@@ -31,6 +31,10 @@ impl ProviderId {
     Self("gemini".to_string())
   }
 
+  pub fn instinct() -> Self {
+    Self("instinct".to_string())
+  }
+
   pub fn api() -> Self {
     Self("api".to_string())
   }
@@ -65,6 +69,10 @@ impl ProviderId {
 
   pub fn is_gemini(&self) -> bool {
     self.0 == "gemini"
+  }
+
+  pub fn is_instinct(&self) -> bool {
+    self.0 == "instinct"
   }
 
   pub fn is_api(&self) -> bool {

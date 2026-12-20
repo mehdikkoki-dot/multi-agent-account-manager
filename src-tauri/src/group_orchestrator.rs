@@ -1,4 +1,4 @@
-use crate::storage::AccountKey;
+use crate::storage::{AccountKey, GroupSharedSkill};
 use serde::Deserialize;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,9 +59,28 @@ pub fn build_commander_system_instruction(
   max_rounds: u8,
   user_goal: &str,
   workers: &[CommanderWorker],
+  shared_skills: &[GroupSharedSkill],
   is_hark: bool,
 ) -> String {
   let goal_trim = user_goal.trim();
+  // Skill library the manager can draw on before dispatching. Name +
+  // description (or clipped content) only; the manager must distill the
+  // relevant parts into each worker's assignment, workers may not see this.
+  let skill_catalog = {
+    let mut lines = Vec::new();
+    let mut total = 0usize;
+    for sk in shared_skills.iter().filter(|sk| sk.enabled) {
+      let name = sk.name.trim();
+      if name.is_empty() { continue; }
+      let detail_src = if !sk.description.trim().is_empty() { sk.description.trim() } else { sk.content.trim() };
+      let detail: String = detail_src.chars().take(240).collect();
+      let line = if detail.is_empty() { format!("- 《{name}》") } else { format!("- 《{name}》：{detail}") };
+      total += line.chars().count();
+      if total > 3000 && !lines.is_empty() { break; }
+      lines.push(line);
+    }
+    lines.join("\n")
+  };
   if workers.is_empty() {
     return goal_trim.to_string();
   }
@@ -85,8 +104,13 @@ pub fn build_commander_system_instruction(
       .collect::<Vec<_>>()
       .join("\n");
 
+    let skill_block = if skill_catalog.is_empty() {
+      String::new()
+    } else {
+      format!("\n\n我这边现成的方法资料：\n{skill_catalog}")
+    };
     return format!(
-      "请帮我先把下面这个需求拆解成可并行推进的分工任务，分别交给我身边的同事去完成：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}\n\n请按以下要求整理分工：\n1. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把全部成品写出来。\n2. 请直接用以下格式逐行写出每个人的具体任务与产出要求：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
+      "请帮我先把下面这个需求拆解成可并行推进的分工任务，分别交给我身边的同事去完成：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}{skill_block}\n\n请按以下要求整理分工：\n1. 分工前先找方法：先看上面现成的方法资料和你自己会的方法，挑出与每部分任务相关的；如果不够、而你能上网查，就先上网查可靠的做法再分工，不要编造来源。\n2. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把全部成品写出来。\n3. 请直接用以下格式逐行写出每个人的具体任务，并把他该用的方法要点（具体步骤和标准，不要只写方法名字）一并写进他那一行，产出要求也写清楚：\n{example_lines}\n4. 只给每个人与他任务相关的方法，不要把无关资料一股脑塞过去；实在没有相关方法时，就在那一行写明按通用做法并注明。\n5. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
     );
   }
 
@@ -125,8 +149,13 @@ pub fn build_commander_system_instruction(
     .collect::<Vec<_>>()
     .join("\n");
 
+  let skill_block = if skill_catalog.is_empty() {
+    "\n\n团队技能库：暂无现成技能。".to_string()
+  } else {
+    format!("\n\n团队技能库（你可调用的现成技能）：\n{skill_catalog}")
+  };
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}{skill_block}\n\n执行规则：\n0. 你是经理：只有你直接回复用户并做最终决定；协作者只提供建议和执行结果，不直接向用户下结论。\n1. 派单前先查技能：先从团队技能库和你自身掌握的技能/工具中，挑出与各子任务相关的方法；若现成技能不够、且你具备上网/搜索能力，先上网检索可靠做法（注明来源）再派单；没有上网能力时不要编造来源。\n2. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n3. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）。每条指令必须包含三部分：子任务、【技能/方法】（技能名称 + 协作者可直接照做的具体步骤与标准，不要只写技能名，协作者看不到技能库原文）、产出要求：\n{example_lines}\n4. 只把与该协作者子任务相关的技能发给他，不要堆砌无关技能；确实没有相关技能时，在【技能/方法】中写明按通用方法执行及注意事项。\n5. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
   )
 }
 
@@ -137,14 +166,14 @@ pub fn build_worker_task_instruction(
   is_hark: bool,
 ) -> String {
   let goal_clip: String = user_goal.trim().chars().take(1200).collect();
-  let task_clip: String = subtask.trim().chars().take(3000).collect();
+  let task_clip: String = subtask.trim().chars().take(5000).collect(); // room for manager-attached skills/method
   if is_hark {
     format!(
-      "整体需求：\n{goal_clip}\n\n请你重点完成下面这一部分任务：\n{task_clip}\n\n请直接输出完整、清晰的结果。"
+      "整体需求：\n{goal_clip}\n\n请你重点完成下面这一部分任务：\n{task_clip}\n\n请按任务里附带的方法要点执行（那是经理为你挑好的做法）；方法与实际情况冲突时先按更可靠的做法完成，并在结果末尾向经理说明。请直接输出完整、清晰的结果。你的产出只回传给经理，由经理做最终决定；不要直接向用户下最终结论。"
     )
   } else {
     format!(
-      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注完成你的子任务并给出清晰、完整的结果。"
+      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请按经理在子任务中附带的【技能/方法】执行：那是经理从技能库或网上查好后发给你的具体步骤与标准，照此做，不要另起一套；若方法缺失或与事实冲突，先尽力完成并在结果末尾向经理注明。专注完成你的子任务并给出清晰、完整的结果。你的产出只回传给经理，由经理做最终决定；不要直接向用户下最终结论，也不要因为其他成员尚未回复就宣称失败——轮到你时完成你的部分即可。"
     )
   }
 }
@@ -183,7 +212,7 @@ pub fn build_commander_synthesis_instruction(
 
   if is_hark {
     let round_hint = if round < max_rounds {
-      "如果以上内容已经足以回应需求，请直接为我整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行失败或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句。"
+      "如果以上内容已经足以回应需求，请直接为我整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行失败或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句，追补时同样把该用的方法要点写进那一行。"
     } else {
       "请直接综合以上各位同事提交的内容，为我整理输出最终完整的成品答案（不要再写 `@A:` 分配行）。"
     };
@@ -199,11 +228,11 @@ pub fn build_commander_synthesis_instruction(
     .unwrap_or("成员名");
   let round_hint = if round < max_rounds {
     format!(
-      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
+      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请由你（经理）做最终决定并整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派，追派前同样先查技能库/上网，并把【技能/方法】具体步骤附在指令里。"
     )
   } else {
     format!(
-      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
+      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，由你（经理）做最终决定并向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
     )
   };
   format!(
@@ -413,7 +442,7 @@ fn extract_dispatch_fenced_block(reply: &str) -> Option<(&str, &str)> {
 
 pub fn dot_dispatch_instruction(instruction: &str) -> String {
   format!(
-    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整成员标识，task 写出具体任务。直接答复时，把完整答复放在代码块前，tasks 留空。"
+    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整成员标识，task 写出具体任务，并包含【技能/方法】：经理从技能库或网上查到的、与该任务相关的具体步骤与标准（不要只写技能名）。直接答复时，把完整答复放在代码块前，tasks 留空。"
   )
 }
 
@@ -776,7 +805,7 @@ mod tests {
       cw(w2, "B", "ldjx.tc@gmail.com", "Cue", None),
     ];
 
-    let prompt = build_commander_system_instruction(1, 2, "帮我做一份Rust学习计划", &workers, true);
+    let prompt = build_commander_system_instruction(1, 2, "帮我做一份Rust学习计划", &workers, &[], true);
     assert!(!prompt.contains("群聊"));
     assert!(!prompt.contains("指挥官"));
     assert!(!prompt.contains("派单"));
@@ -819,7 +848,7 @@ mod tests {
       cwd(w2, "B", "小张", "Hark", "小张", None),
     ];
 
-    let prompt = build_commander_system_instruction(1, 2, "设计后端", &workers, false);
+    let prompt = build_commander_system_instruction(1, 2, "设计后端", &workers, &[], false);
     assert!(prompt.contains("@brave.heart.jie@gmail.com(Muse)"));
     assert!(prompt.contains("@小张"));
     assert!(!prompt.contains("@A:"));
@@ -880,5 +909,24 @@ mod tests {
       out,
       "安排如下：\n@brave.heart.jie@gmail.com(Muse): 负责框架\n@小李：负责文档\n请@brave.heart.jie@gmail.com(Muse)注意保留 @API 和 user@A.com 原样。"
     );
+  }
+  #[test]
+  fn commander_prompt_carries_skill_catalog_and_research_rule() {
+    let w1 = mk(ProviderId::dot(), "2");
+    let workers = vec![cw(w1, "A", "审查员", "Dot", Some("审查"))];
+    let skills = vec![GroupSharedSkill {
+      id: "s1".to_string(),
+      name: "严谨校验".to_string(),
+      description: "逐项核对证据".to_string(),
+      content: "正文".to_string(),
+      enabled: true,
+    }];
+    let prompt = build_commander_system_instruction(1, 2, "审计网站", &workers, &skills, false);
+    assert!(prompt.contains("《严谨校验》：逐项核对证据"));
+    assert!(prompt.contains("派单前先查技能"));
+    assert!(prompt.contains("上网检索"));
+    assert!(prompt.contains("【技能/方法】"));
+    let worker = build_worker_task_instruction("经理", "审计网站", "查首页【技能/方法】严谨校验：逐项核对", false);
+    assert!(worker.contains("按经理在子任务中附带的【技能/方法】执行"));
   }
 }

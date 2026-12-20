@@ -1194,10 +1194,12 @@ impl Default for GroupAutomationConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GroupWorkflowMode {
-  #[default]
   Parallel,
   Review,
   A2aRelay,
+  // Company model default: only the manager answers the user, distributes
+  // tasks, workers wait their turn, manager gives the final decision.
+  #[default]
   Commander,
 }
 
