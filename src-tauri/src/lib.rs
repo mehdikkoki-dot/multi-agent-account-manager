@@ -5,6 +5,7 @@ mod doc_extract;
 mod extensions;
 mod group_orchestrator;
 mod group_transport;
+mod sawti_telegram;
 #[cfg(desktop)]
 mod im_channel;
 #[cfg(desktop)]
@@ -3337,6 +3338,41 @@ async fn open_external_url(app: AppHandle, url: String) -> Result<(), String> {
   updater::open_external_url(&app, &url).await
 }
 
+// An ordinary remote webview, not a managed provider account: no app IPC
+// capability, preload, cookies API, scraping or automated group submission.
+#[tauri::command]
+async fn open_sawti_deepseek(app: AppHandle, external: bool) -> Result<(), String> {
+  const URL: &str = "https://chat.deepseek.com/";
+  if external {
+    return updater::open_external_url(&app, URL).await;
+  }
+  #[cfg(not(desktop))]
+  return Err("Use Open in browser on this device.".to_string());
+  #[cfg(desktop)]
+  {
+    let label = "sawti-deepseek";
+    if let Some(window) = app.get_webview_window(label) {
+      window.show().map_err(|e| e.to_string())?;
+      return window.set_focus().map_err(|e| e.to_string());
+    }
+    let url = url::Url::parse(URL).map_err(|e| e.to_string())?;
+    let builder = tauri::WebviewWindowBuilder::new(&app, label, tauri::WebviewUrl::External(url))
+      .title("DeepSeek · official website")
+      .inner_size(1100.0, 800.0)
+      .on_navigation(|url| {
+        url.scheme() == "https" && url.host_str() == Some("chat.deepseek.com")
+          && url.port_or_known_default() == Some(443)
+      })
+      .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny);
+    #[cfg(target_os = "macos")]
+    let builder = builder.data_store_identifier(*b"sawti-deepseek01");
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.data_directory(app.path().app_data_dir().map_err(|e| e.to_string())?
+      .join("sawti-deepseek"));
+    builder.build().map(|_| ()).map_err(|e| e.to_string())
+  }
+}
+
 #[tauri::command]
 async fn get_community_qr(force: Option<bool>) -> Result<updater::CommunityQrInfo, String> {
   updater::fetch_community_qr(force.unwrap_or(false)).await
@@ -3988,6 +4024,7 @@ pub fn run() {
       get_special_thanks,
       window_control,
       open_external_url,
+      open_sawti_deepseek,
       export_sync_bundle,
       import_sync_bundle,
       start_lan_sync_share,
