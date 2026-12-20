@@ -512,6 +512,7 @@ impl SessionManager {
     let (snap, final_name) = {
       let mut locked = self.inner.lock().await;
       let valid_members = Self::normalize_group_members(&locked, members, None)?;
+      let default_commander = valid_members.first().cloned();
       let record = GroupChatRecord {
         id: Uuid::new_v4().hyphenated().to_string(),
         name: clean_name.to_string(),
@@ -521,9 +522,11 @@ impl SessionManager {
         shared_context: String::new(),
         shared_skills: Vec::new(),
         member_roles: Vec::new(),
-        workflow_mode: GroupWorkflowMode::Parallel,
+        // Company model default: only the manager (first member) replies to
+        // the user, workers report back to the manager.
+        workflow_mode: GroupWorkflowMode::Commander,
         max_relay_hops: 2,
-        commander: None,
+        commander: default_commander,
         thread_bindings: Vec::new(),
         cross_member_context: true,
         allow_relay_return: true,
