@@ -70,13 +70,21 @@ text = text.replace("      PRODUCT_NAME: 叠号\n", "      PRODUCT_NAME: Account
 # init_plugin_account_session is only referenced from Rust, and newer
 # Xcode/tauri-cli combos can generate project.yml without the plugin
 # package, failing at link time with an undefined symbol.
-if "account-session" not in text:
-    if "packages:\n" in text:
-        text = text.replace(
-            "packages:\n",
-            "packages:\n  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n",
-            1,
+# The tauri-cli project.yml template has NO top-level "packages:" section,
+# so the package definition must be created, not just the dependency --
+# a bare "- package:" reference fails xcodegen spec validation.
+pkg_def = "  tauri-plugin-account-session:\n    path: ../../plugins/account-session/ios\n"
+if not re.search(r"(?m)^  tauri-plugin-account-session:", text):
+    if re.search(r"(?m)^packages:\s*$", text):
+        text = re.sub(r"(?m)^(packages:\s*\n)", r"\1" + pkg_def, text, count=1)
+    elif re.search(r"(?m)^targets:", text):
+        text = re.sub(
+            r"(?m)^(targets:)",
+            "packages:\n" + pkg_def + "\n" + r"\1",
+            text,
+            count=1,
         )
+if "- package: tauri-plugin-account-session" not in text:
     anchor_dep = "      - sdk: WebKit.framework\n"
     if anchor_dep in text:
         text = text.replace(
