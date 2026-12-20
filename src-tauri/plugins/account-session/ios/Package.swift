@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
   name: "tauri-plugin-account-session",
   platforms: [
-    .iOS(.v14)
+    .iOS(.v17)
   ],
   products: [
     .library(
@@ -22,7 +22,7 @@ let package = Package(
       dependencies: [
         .product(name: "Tauri", package: "Tauri")
       ],
-      path: "Sources"
+      path: "Sources", exclude: ["AccountSessionPlugin.swift", "AccountWebViewController.swift", "QrScannerViewController.swift"]
     )
   ]
 )
