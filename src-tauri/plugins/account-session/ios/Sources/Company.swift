@@ -28,6 +28,8 @@ public class CompanyPlugin: Plugin {
                 config.websiteDataStore = WKWebsiteDataStore(forIdentifier:id)
                 view = WKWebView(frame:host.frame,configuration:config)
                 view.autoresizingMask = [.flexibleWidth,.flexibleHeight]
+                view.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+                view.allowsBackForwardNavigationGestures = true
                 parent.insertSubview(view,belowSubview:host)
                 self.sessions[r.name] = view
                 view.load(URLRequest(url:url))
