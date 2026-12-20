@@ -8,5 +8,17 @@
   <false/>
   <key>NSPhotoLibraryAddUsageDescription</key>
   <string>保存图片和媒体文件到您的系统相册</string>
+  <key>CFBundleIcons</key>
+  <dict>
+    <key>CFBundlePrimaryIcon</key>
+    <dict>
+      <key>CFBundleIconFiles</key>
+      <array>
+        <string>AppIcon60x60</string>
+      </array>
+      <key>UIPrerenderedIcon</key>
+      <false/>
+    </dict>
+  </dict>
 </dict>
 </plist>
