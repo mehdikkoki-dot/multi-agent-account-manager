@@ -116,6 +116,7 @@ const APP_COMMANDS: &[&str] = &[
   "get_special_thanks",
   "window_control",
   "open_external_url",
+  "open_sawti_deepseek",
   "export_sync_bundle",
   "import_sync_bundle",
   "start_lan_sync_share",
